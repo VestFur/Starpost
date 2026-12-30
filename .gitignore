@@ -1,0 +1,16 @@
+dist/
+Preview/
+Assets/
+release.json
+*.exe
+*.msi
+*.zip
+*.jfr
+*.pfx
+*.key
+*.dat
+*.log
+.env
+.vs/
+bin/
+obj/

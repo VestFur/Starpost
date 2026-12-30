@@ -1,0 +1,156 @@
+{
+  "schema": 2,
+  "name": "群星驿站 · 轻装远行",
+  "minecraft": "26.4.1",
+  "fabric": "0.20.1",
+  "release": "26.4.1-r1",
+  "mods": [
+    {
+      "project": "P7dR8mSH",
+      "version": "PBs6hru1",
+      "file": "fabric-api-0.170.1+26.4.1.jar",
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/PBs6hru1/fabric-api-0.170.1%2B26.4.1.jar",
+      "size": 1846734,
+      "sha1": "d78a69488620b6a8b3cd890c750adc2ebd03b312",
+      "sha512": "376b56e67cd1fba6d07580b5fe905e7a8ae9b624aa19ea5014cee05e077c72153f50a03b6c23dc8f3f28069c86418260149201a787eb21a7aed4c07852d0f5f4",
+      "name": "Fabric API",
+      "category": "api",
+      "side": "both",
+      "requires": [],
+      "conflicts": [],
+      "minMemoryGB": 0
+    },
+    {
+      "project": "uXXizFIs",
+      "version": "d5ddUdiB",
+      "file": "ferritecore-9.0.0-fabric.jar",
+      "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/d5ddUdiB/ferritecore-9.0.0-fabric.jar",
+      "size": 72677,
+      "sha1": "eac76ff0f3753422c61b2c44487d0d195d88d4bc",
+      "sha512": "d81fa97e11784c19d42f89c2f433831d007603dd7193cee45fa177e4a6a9c52b384b198586e04a0f7f63cd996fed713322578bde9a8db57e1188854ae5cbe584",
+      "name": "FerriteCore",
+      "category": "performance",
+      "side": "both",
+      "requires": [],
+      "conflicts": [],
+      "minMemoryGB": 0
+    },
+    {
+      "project": "5ZwdcRci",
+      "version": "kzVmBemv",
+      "file": "ImmediatelyFast-Fabric-1.18.1+26.4.1.jar",
+      "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/kzVmBemv/ImmediatelyFast-Fabric-1.18.1%2B26.4.1.jar",
+      "size": 105395,
+      "sha1": "662ecca6a95afd7de683572729116885022c63e9",
+      "sha512": "8de058548547338b3a6f5ca79c2c7bb342df4397d370ec54208c9a43847200ba41bef22cba91cc1fbfc0f26b66ca201c3822442da1c6535a8bb13b5f8c978b6c",
+      "name": "ImmediatelyFast",
+      "category": "performance",
+      "side": "client",
+      "requires": [],
+      "conflicts": [],
+      "minMemoryGB": 0
+    },
+    {
+      "project": "AANobbMI",
+      "version": "Q5eO2uNw",
+      "file": "sodium-fabric-0.9.4+mc26.4.jar",
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/Q5eO2uNw/sodium-fabric-0.9.4%2Bmc26.4.jar",
+      "size": 2228088,
+      "sha1": "db5d21e783f2cf8d8beaaca2e4e41acf39368463",
+      "sha512": "e4dea8840af5397584f0b665b6acc551ce0170e41f47428b11f18755269203c7ab3133d89e171ea28af14dfdad279e328252246e7d1d137315e258df6cb3f391",
+      "name": "Sodium",
+      "category": "performance",
+      "side": "optional",
+      "requires": [
+        "P7dR8mSH"
+      ],
+      "conflicts": [],
+      "minMemoryGB": 0
+    },
+    {
+      "project": "nvQzSEkH",
+      "version": "cyoM09gp",
+      "file": "Jade-mc26.4-Fabric-26.4.3.jar",
+      "url": "https://cdn.modrinth.com/data/nvQzSEkH/versions/cyoM09gp/Jade-mc26.4-Fabric-26.4.3.jar",
+      "size": 1117821,
+      "sha1": "e3453aad242374810806e2c28e4a6930ae3484e6",
+      "sha512": "19d926399b032eaf48128f0ab16361465d4c7b8374dabd1a3beeaed115c684b9b5580f0f31cc7777a96039ebafdc8d1c183c9560223317b60a3fc439b4b44d5e",
+      "name": "Jade",
+      "category": "info",
+      "side": "both",
+      "requires": [
+        "P7dR8mSH"
+      ],
+      "conflicts": [],
+      "minMemoryGB": 0
+    },
+    {
+      "project": "EsAfCjCV",
+      "version": "isur8gjV",
+      "file": "appleskin-fabric-mc26.4-3.0.10.jar",
+      "url": "https://cdn.modrinth.com/data/EsAfCjCV/versions/isur8gjV/appleskin-fabric-mc26.4-3.0.10.jar",
+      "size": 180431,
+      "sha1": "0f3e7702a2300d5e1a62b1d7af318fe6f3c32a06",
+      "sha512": "385a0142faf58f37a8c821ce3166a524ec21e6b86fc59cda02a142cab9b7f54206dddc59082f9524329727d56f5374f7b2c96eedd14099e642b525a53cec8212",
+      "name": "AppleSkin",
+      "category": "info",
+      "side": "both",
+      "requires": [
+        "P7dR8mSH"
+      ],
+      "conflicts": [],
+      "minMemoryGB": 0
+    },
+    {
+      "project": "1bokaNcj",
+      "version": "FIBAGeKL",
+      "file": "xaerominimap-fabric-26.4.1-26.6.8.jar",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/FIBAGeKL/xaerominimap-fabric-26.4.1-26.6.8.jar",
+      "size": 2214600,
+      "sha1": "e3568a6157edaac287db26b694e92050c9c767af",
+      "sha512": "d61f846575868bae883afd2b16d12843b18e6c345381558a3263448c48c7a8897b3195db582728cbee011e28400d6a2811dd80a588fa689e2d617e9fe777290a",
+      "name": "Xaero Minimap",
+      "category": "map",
+      "side": "adaptive",
+      "requires": [
+        "P7dR8mSH"
+      ],
+      "conflicts": [],
+      "minMemoryGB": 8
+    },
+    {
+      "project": "NcUtCpym",
+      "version": "rIENEbvR",
+      "file": "xaeroworldmap-fabric-26.4.1-1.47.10.jar",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/rIENEbvR/xaeroworldmap-fabric-26.4.1-1.47.10.jar",
+      "size": 1479779,
+      "sha1": "b7e82ee1a16c94bdbae5759963ca355f3ab422e4",
+      "sha512": "f04744f5460e329eca4597fb1f5a6f17bba540c1309a9310c18a6212fdf99208a014d3f1dc84430a91fcaca1d5ff93ccc7cb9570e100acb6e1306ea3652404f9",
+      "name": "Xaero World Map",
+      "category": "map",
+      "side": "adaptive",
+      "requires": [
+        "P7dR8mSH"
+      ],
+      "conflicts": [],
+      "minMemoryGB": 12
+    },
+    {
+      "project": "uCdwusMi",
+      "version": "uKIztHql",
+      "file": "DistantHorizons-3.5.0-26.4.1-fabric-neoforge.jar",
+      "url": "https://cdn.modrinth.com/data/uCdwusMi/versions/uKIztHql/DistantHorizons-3.5.0-26.4.1-fabric-neoforge.jar",
+      "size": 29832332,
+      "sha1": "0a19a29760b2bef21fb5eeab5a3b69f6692e2ef9",
+      "sha512": "fe151143d55f54774a913a6cbd767de0c15cf520a4f2204041c68f856cd2a147fe65a4e9155f1b56865811eba1ef0707b6883ae89a8550076e77ef38de865586",
+      "name": "Distant Horizons",
+      "category": "visual",
+      "side": "optional",
+      "requires": [
+        "P7dR8mSH"
+      ],
+      "conflicts": [],
+      "minMemoryGB": 0
+    }
+  ]
+}
