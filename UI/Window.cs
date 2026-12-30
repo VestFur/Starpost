@@ -20,7 +20,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 [assembly:AssemblyTitle("Starpost 群星驿站")]
 [assembly:AssemblyProduct("Starpost")]
-[assembly:AssemblyVersion("2.2.0.0")]
+[assembly:AssemblyVersion("2.2.1.0")]
 
 namespace Starpost {
     sealed class Distribution {

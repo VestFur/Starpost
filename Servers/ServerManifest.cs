@@ -40,6 +40,9 @@ public sealed class ServerPack {
     internal byte[] Catalog;
 }
 public static class ServerManifest {
+    // A server can be the first page opened. Match Engine's transport policy even
+    // before its static constructor runs. Certificate checks stay with Windows.
+    static ServerManifest(){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
     const string Pin="26.4.1", Loader="0.20.1", Index="modrinth.index.json";
     const string PublicRelease="26.4.1-r1";
     const string PublicIndex=PublicRelease+"-1B0F2F66A40761053585DA9081F1D00AF42B9D7798CE91975DE04638A821BE80";

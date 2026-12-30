@@ -2,7 +2,7 @@
 
 给小型 Minecraft Java 生存服使用的 Windows 启动器。先选服务器，再查看服主发布的整合包，核对变化后才开始同步。每个服保留自己的选择。社区里的旅行手札按服分册，地名、日期、留言和可选坐标仅保存在本机。
 
-**2.2.0 · Windows x64**　[玩家说明](玩家说明.txt) · [示例客户端清单](Servers/Examples/client-v2.json) · [MIT 许可](LICENSE)
+**2.2.1 · Windows x64**　[玩家说明](玩家说明.txt) · [示例客户端清单](Servers/Examples/client-v2.json) · [MIT 许可](LICENSE)
 
 ## 从源代码构建
 
@@ -14,6 +14,8 @@ powershell.exe -NoProfile -File .\Package.ps1 -PublicAssets
 ```
 
 第一条运行窗口与交互检查。第二条构建启动器并把便携 ZIP 和当前用户安装包 MSI 写到 `dist`。只需要便携版时使用 `-PortableOnly`。重新打包之前请把现有输出另行保存。公开版以程序绘制背景和图标，不需要原始美术文件。目前没有 Linux 安装包。
+
+2.2.1 修正了首次读取远程清单时的 TLS 初始化。打包后可运行 `powershell.exe -NoProfile -File .\Tests\Check-ManifestHttps.ps1`，用全新进程从本仓库的固定提交读取示例，校验摘要、模组来源和 5、7、9 项三种选择。此检查需要访问 GitHub，不需要游戏账号。
 
 ## 第一次选服
 

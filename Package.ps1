@@ -8,8 +8,8 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $dist=Join-Path $PSScriptRoot 'dist'
 $null=New-Item -ItemType Directory -Path $dist -Force
-$base=Join-Path $PSScriptRoot 'Preview\Player22\Player'
-$path=Join-Path $dist 'Starpost-2.2.0-win-x64.zip'
+$base=Join-Path $PSScriptRoot 'Preview\Player221\Player'
+$path=Join-Path $dist 'Starpost-2.2.1-win-x64.zip'
 $setup=[IO.Path]::ChangeExtension($path,'.msi')
 if((Test-Path -LiteralPath $path) -or (!$PortableOnly -and (Test-Path -LiteralPath $setup))){throw 'Preserve existing 2.2 artifacts first.'}
 & "$PSScriptRoot\Build.ps1" -Preview -PublicAssets:$PublicAssets

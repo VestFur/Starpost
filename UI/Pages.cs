@@ -42,7 +42,7 @@ sealed partial class MainWindow {
         if(tab==3){ListServers();return;}
         if(tab==1){
             if(!showGuide){TravelPage();return;}
-            Heading("驿站社区","联机指南   /   群星驿站 "+(distribution.version??"2.2.0"));
+            Heading("驿站社区","联机指南   /   群星驿站 "+(distribution.version??"2.2.1"));
             var back=ActionButton("返回群星足迹",()=>{showGuide=false;Navigate(1);});
             back.HorizontalAlignment=HorizontalAlignment.Left;back.Margin=new Thickness(0,0,0,16);Add(Body,back);
             Row("一起进入世界","向服主获取地址和客户端清单，添加服务器后查看整合包，按需选择，再核对更新。未开放登录时只能同步文件。",

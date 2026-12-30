@@ -29,7 +29,9 @@ sealed partial class MainWindow {
         ServiceChecks();
         string source=System.IO.Path.Combine(Base,@"client\client-v2.json");
         var p=ServerManifest.Load(source,CancellationToken.None);
-        Require(!Configured&&distribution.version=="2.2.0"&&p.Schema==2,"public build, login gated, v2");
+        Require((System.Net.ServicePointManager.SecurityProtocol&System.Net.SecurityProtocolType.Tls12)!=0,
+            "manifest initializes TLS 1.2 before engine, local file only");
+        Require(!Configured&&distribution.version=="2.2.1"&&p.Schema==2,"public build, login gated, v2");
         var item=new ServerEntry{id=Guid.NewGuid().ToString("N"),name="海风小镇 · 示例",address="play.example.invalid",source="https://example.invalid/client-v2.json",version=""};
         prefs.servers.Add(item);prefs.selected=item.id;NormalizeServers();
         Navigate(0);Shot("ServerHome");Shot("ServerHomeSmall",824,510);
