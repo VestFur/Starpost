@@ -1,49 +1,66 @@
 # 群星驿站 · Starpost
 
-**[下载 3.4.0 预览版 2 · Windows x64](https://github.com/VestFur/Starpost/releases/download/v3.4.0-preview.2/Starpost-3.4.0-setup2-win-x64.msi)**　[安装说明与 SHA-256 校验值](https://github.com/VestFur/Starpost/releases/tag/v3.4.0-preview.2)
+**[下载 3.4.0 预览版 3 · Windows x64](https://github.com/VestFur/Starpost/releases/download/v3.4.0-preview.3/Starpost-3.4.0-setup3-win-x64.msi)**　[发布说明与 SHA-256 校验值](https://github.com/VestFur/Starpost/releases/tag/v3.4.0-preview.3)
 
-双击 MSI 可选择启动器安装目录。已安装上一版也可以直接运行新版安装包，游戏库和存档留在原处。打开「游戏库」可以新建或导入自己的实例，也可以在「服务器」查看整合包，选好模组后同步到游戏库。
+群星驿站是面向 Windows 的 Minecraft Java 版启动器，使用 C# 与 WPF 编写，运行于 .NET Framework 4.8。当前 `main` 分支对应 3.4.0 源码。
 
-预览版使用自签名，Windows 可能提示发布者不受信任。请先核对下载来源和校验值，无需安装根证书。内置微软登录和在线更新通道尚未开放。服务器地址由服主另行提供。
+一级导航为「开始游戏」「下载」「多人联机」「设置」，右上角是账户入口。新建实例、导入整合包和添加模组位于「下载」；社区账号、群星足迹与使用说明位于「设置」→「关于」。
 
-## 公开源码和构建说明 · 2.2.1
+预览版安装包使用自签身份。Windows 可能提示发布者不受信任；请核对下载来源与 SHA-256 校验值，不要导入根证书或关闭系统防护。安装包只安装程序，不覆盖已有游戏实例、世界和存档。
 
-以下说明和 GitHub 自动生成的源码压缩包对应 2.2.1。3.4.0 本次仅发布玩家安装包。
+## 构建环境与命令
 
-给小型 Minecraft Java 生存服使用的 Windows 启动器。先选服务器，再查看服主发布的整合包，核对变化后才开始同步。每个服保留自己的选择。社区里的旅行手札按服分册，地名、日期、留言和可选坐标仅保存在本机。
+- Windows 10 或 11 x64
+- .NET Framework 4.8（包含 C# 编译器）
+- Windows PowerShell 5.1（用于打包 MSI）
+- Python 3.9 或更高版本
 
-**2.2.1 · Windows x64**　[玩家说明](玩家说明.txt) · [示例客户端清单](Servers/Examples/client-v2.json) · [MIT 许可](LICENSE)
-
-## 从源代码构建
-
-使用 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows PowerShell 5.1。在仓库根目录运行以下命令。打包使用 Windows 自带的 Windows Installer 和 MakeCab。
+在仓库根目录执行：
 
 ```powershell
-powershell.exe -NoProfile -File .\Build.ps1 -PublicAssets -Preview
-powershell.exe -NoProfile -File .\Package.ps1 -PublicAssets
+python -IB -X utf8 Build.py
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Installer\BuildMsi.ps1 -Source .\portable -Target .\dist\Starpost-3.4.0-win-x64.msi
 ```
 
-第一条运行窗口与交互检查。第二条构建启动器并把便携 ZIP 和当前用户安装包 MSI 写到 `dist`。只需要便携版时使用 `-PortableOnly`。重新打包之前请把现有输出另行保存。公开版以程序绘制背景和图标，不需要原始美术文件。目前没有 Linux 安装包。
+第一条命令生成 `portable/` 便携目录与 `Starpost-3.4.0-win-x64.zip`；第二条生成当前账户安装的 MSI。重新构建前请保存或删除旧输出，`Build.py` 不会覆盖已有的 ZIP 或 MSI。MSI 构建脚本接受 `-ProductVersion`、`-ProductCode` 与 `-UpgradeMax` 参数，默认产品版本为 3.4.2。
 
-2.2.1 修正了首次读取远程清单时的 TLS 初始化。打包后可运行 `powershell.exe -NoProfile -File .\Tests\Check-ManifestHttps.ps1`，用全新进程从本仓库的固定提交读取示例，校验摘要、模组来源和 5、7、9 项三种选择。此检查需要访问 GitHub，不需要游戏账号。
+构建默认写入空的应用 ID。需要使用内嵌微软登录的发行者，应先将已获准用于 Minecraft 服务的公共应用 ID 传入：
 
-## 第一次选服
+```powershell
+python -IB -X utf8 Build.py --approved-client-id <公共应用 GUID>
+```
 
-1. 在「服务器」添加游戏地址。服主配置了 Minecraft SRV 记录时，填写不带端口的域名。
-2. 选用服主提供的本机清单或 HTTPS 直链。支持 Starpost 清单和受支持的 Modrinth 索引子集。没有清单时可选原版。
-3. 检查模组来源、分类、版本、依赖和变更。双端锁定项目和纯客户端必选项目不能取消。自适配根据本机物理内存给出初选，玩家可调整。显卡与光影兼容性仍需实际测试。
-4. 确认后同步。模组会在本机执行，请只接受可信服主和来源。遇到个人文件冲突，先检查提示及备份。
+应用 ID 不是密钥。公共客户端流（设备码登录）需要在 Microsoft Entra 应用注册中开启；开启前登录请求会失败，离线角色与正版启动器接力仍可使用。
 
-示例为 Minecraft Java 26.4.1、Fabric Loader 0.20.1、Java 25。四项双端锁定、一个客户端必选、两个地图推荐、两个可选，共九项可见。它是示例版本，服主在整套适配后再切换。请独立维护服务端锁，勿把服务器的 mods、世界、配置、模型或后台目录公开。
+## 测试
 
-## 登录与隐私
+```powershell
+python -IB -X utf8 Tests\Run340.py
+```
 
-构建会生成空白的应用 ID 和服务器地址。没有配置已获准用于 Minecraft 服务的 Microsoft 应用时，可以浏览、同步和写手札，不能从启动器登录或进服。发布者需自行取得相应许可。不要向仓库提交账号、令牌或客户端密钥。
+测试使用临时合成目录，不启动游戏、不访问账号。通过时输出末尾为 `Total 83`，并把结果与页面截图写入 `Tests/Check340.txt` 和 `Tests/Visual/`。
 
-本仓库不包含游戏、Java 运行时、模组程序、YSM 模型、私人美术或生产环境信息。随附的 `.mrpack` 是下载索引与说明。游戏及依赖由玩家使用软件时按各自来源获取，受各自条款约束。
+## 目录
 
-## 鸣谢与授权
+- `Build.py`：编译 WPF 程序、写入内置资源并生成便携 ZIP。
+- `Installer/BuildMsi.ps1`：用 Windows Installer 与 MakeCab 生成当前账户 MSI。
+- `UI/`：窗口、页面、导航、实例列表、服务器与设置页面及 XAML 样式。
+- `Auth/`：微软设备码登录与 Xbox / Minecraft 服务换取。
+- `Engine/`：游戏、加载器、Java 运行库与实例启动。
+- `Library/`：实例资料、导入、设置与服务器桥接。
+- `Servers/`：服务器清单、频道校验与本机服务器列表。
+- `Mods/`：Modrinth 查询与客户端模组。
+- `Community/`：社区账号与展示角色接口。
+- `client/`：内置清单与整合包索引，不含游戏本体或模组二进制。
+- `Tests/`：离线 WPF 测试与截图输出目录。
+- `先读.txt`：随安装包提供的简要使用说明。
 
-感谢 [Fabric](https://fabricmc.net/)、[Modrinth](https://modrinth.com/)、[BMCLAPI](https://bmclapidoc.bangbang93.com/) 和模组作者。示例清单列出了 Xaero 制作的 [Xaero’s Minimap](https://modrinth.com/mod/xaeros-minimap) 与 [Xaero’s World Map](https://modrinth.com/mod/xaeros-world-map)。其余依赖的项目与版本标识见示例清单。
+## 数据与边界
 
-MIT 许可适用于本项目自有代码。第三方软件、商标和素材归各自权利人所有。群星驿站是独立项目，与 Mojang 和 Microsoft 无隶属关系，也未获得其官方背书。
+游戏数据默认保存在 `%LOCALAPPDATA%\Starpost-Local-330`，启动器设置与登录缓存保存在本机账户目录。切换游戏位置不会移动旧目录。
+
+本仓库不包含签名证书或私钥、访问令牌、游戏本体、Java 运行时、模组 JAR、YSM 模型或服务器运行数据。清单中的第三方资源由对应来源提供，受各自条款约束。
+
+## 鸣谢与许可
+
+感谢 Fabric、Modrinth、BMCLAPI 与各模组作者。MIT 许可适用于本项目自有代码，见 `LICENSE`。第三方软件、商标与素材归各自权利人所有；群星驿站是独立项目，与 Mojang 和 Microsoft 无隶属关系，也未获得其官方背书。

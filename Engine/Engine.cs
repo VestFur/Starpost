@@ -15,7 +15,7 @@ using System.Web.Script.Serialization;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 namespace Starpost {
-public static class Engine {
+public static partial class Engine {
     static Engine() {
         // csc's legacy target can otherwise negotiate TLS 1.0 on .NET Framework.
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
@@ -37,7 +37,7 @@ public static class Engine {
         {"26.4","f0190f5f04fb8e549dbb7daff8a58763d07aba77"},
         {Pin,PinHash}
     };
-    static readonly string Pack=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"client\Starpost.mrpack");
+    
     static readonly Regex VersionPattern=new Regex(@"\A[0-9]{1,3}(\.[0-9]{1,3}){1,3}\z");
     static void Need(bool yes,string why) { if(!yes)throw new InvalidDataException(why); }
     static Map Json(string text) {
@@ -81,22 +81,25 @@ public static class Engine {
         return (to.Host=="bmclapi3.mcsw.io" || to.Host=="bmclapi21.sakura.sld.tw" ||
                 to.Host=="bmclapi22.sakura.sld.tw") && to.AbsolutePath=="/download/"+hash;
     }
-    static void Read(string source,long offset,long limit,CancellationToken ct,Action<Stream,bool> consume,string mirrorHash=null) {
+    static void Read(string source,long offset,long limit,CancellationToken ct,Action<Stream,bool> consume,string mirrorHash=null,bool owner=false) {
         var uri=new Uri(source);
         for(int hop=0;hop<4;hop++) {
             ct.ThrowIfCancellationRequested();
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="Starpost/3.0";req.Timeout=source.StartsWith(Mirror)?12000:45000;req.ReadWriteTimeout=req.Timeout;
+            req.UserAgent="Starpost/3.1";req.Timeout=source.StartsWith(Mirror)?12000:45000;req.ReadWriteTimeout=req.Timeout;
             req.AllowAutoRedirect=false;req.ServicePoint.ConnectionLimit=14;
+            if(owner){req.UseDefaultCredentials=false;req.CookieContainer=null;req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);}
             if(offset>0)req.AddRange(offset);
             using(ct.Register(req.Abort))
             using(var res=(HttpWebResponse)req.GetResponse()) {
                 int status=(int)res.StatusCode;
+                if(owner)Need(status==200 && res.ContentLength==limit && res.ResponseUri.AbsoluteUri==source,
+                    "服主直链须返回完整文件，禁止跳转或替代下载。");
                 if(status>=300 && status<=399) {
                     var previous=uri;
                     uri=new Uri(uri,res.Headers["Location"]);
                     Need(uri.Scheme=="https" && uri.IsDefaultPort && uri.UserInfo=="" &&
-                        ((source==Temurin && (uri.Host=="release-assets.githubusercontent.com" || uri.Host=="objects.githubusercontent.com")) ||
+                        ((source.StartsWith("https://github.com/",StringComparison.Ordinal)&& (uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com")) || (source==Temurin && (uri.Host=="release-assets.githubusercontent.com" || uri.Host=="objects.githubusercontent.com")) ||
                          (source.StartsWith(Mirror,StringComparison.Ordinal) && MirrorHop(previous,uri,mirrorHash,status))),
                         "下载来源发生变化，请更新启动器。");
                     continue;
@@ -140,8 +143,12 @@ public static class Engine {
     }
 
     sealed class Item {
+        public Map Entry;
+        public string Third,FabricId;
         public string FileName,Url,Hash,Second,Alternate,Reuse,Backup;
-        public bool PreferMirror;
+        public bool PreferMirror,Owner,Both,LocalMusic,Music,Copied,Obtained;
+        public string Before;
+        public string LocalObject,GroupName;
         public Action<bool> Switched;
         public long Size;
         public Item(string file,string url,string hash,long size) {
@@ -154,27 +161,71 @@ public static class Engine {
             Alternate=Mirror+path;
             PreferMirror=channel=="bmclapi";
         }
-        bool Matches(string file){return Good(file,Size,Hash) && (Second==null || Good(file,Size,Second));}
+        bool Matches(string file){
+            if(!Good(file,Size,Hash)||(Second!=null&&!Good(file,Size,Second)))return false;
+            if(Third!=null&&!Good(file,Size,Third))return false;
+            if(Owner)ServerManifest.InspectOwner(file,Both);
+            if(Backup!=null){
+                var actual=ServerManifest.ReadFabricId(file,Both);
+                Need(FabricId==null||FabricId==actual,"文件的 Fabric 编号与清单不一致，请核对 "+Path.GetFileName(FileName));
+            }
+            return true;
+        }
         public bool Valid(){return Matches(FileName);}
         public bool Reusable(){return Reuse!=null&&Matches(Reuse);}
         void Commit(string temp) {
-            if(Backup!=null&&File.Exists(FileName)){
-                Directory.CreateDirectory(Backup);
-                File.Replace(temp,FileName,Child(Backup,Guid.NewGuid().ToString("N")+".jar.bak"));
+            if(Backup!=null){
+                if(Before!=null)SaveOriginal(this,temp);
+                else {
+                    Need(!File.Exists(FileName)&&!Directory.Exists(FileName),"模组位置刚刚变化，请重新核对。");
+                    File.Move(temp,FileName);
+                }
+                Obtained=true;
             }else WriteAtomic(temp,FileName);
         }
         public void Ensure(CancellationToken ct,bool online) {
             ct.ThrowIfCancellationRequested();
             if(Valid())return;
             Need(online,"文件缺失或已变化，请先修复安装。");
+            if(LocalObject!=null){
+                string selected=Environment.GetEnvironmentVariable("STARPOST_ASSET_OBJECTS");
+                string normal=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),".minecraft","assets","objects");
+                foreach(string source in new[]{UserAssetObjects,normal,selected}){
+                    if(String.IsNullOrEmpty(source)||!Regex.IsMatch(source,@"\A[A-Za-z]:\\")||!source.TrimEnd('\\').EndsWith(@"\assets\objects",StringComparison.OrdinalIgnoreCase))continue;
+                    try{
+                        var original=Child(source,LocalObject);
+                        if(original!=FileName&&File.Exists(original)&&new DriveInfo(Path.GetPathRoot(original)).DriveType==DriveType.Fixed){
+                            Plan.Ordinary(original);
+                            if(Good(original,Size,Hash)){Reuse=original;break;}
+                        }
+                    }catch(UnauthorizedAccessException){}catch(IOException){}catch(InvalidDataException){}
+                }
+                if(LocalMusic&&Reuse==null)throw new InvalidDataException("仅本机音乐 · "+Hash.Substring(0,12));
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(FileName));
+            if(Backup!=null){
+                // No alternate, resume, retries or replacement until both hashes and Fabric metadata pass.
+                string next=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(FileName)),Guid.NewGuid().ToString("N").Substring(0,16)+".part");
+                var stream=new FileStream(next,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                try{
+                    using(var output=stream){
+                        if(Reusable()){
+                            using(var src=File.OpenRead(Reuse))Copy(src,output,Size,ct);Copied=true;
+                        }else Read(Url,0,Size,ct,(body,append)=>Copy(body,output,Size,ct),null,Owner);
+                    }
+                    Need(Matches(next),"服主模组大小或摘要不符，已停止同步。");
+                    ct.ThrowIfCancellationRequested();Commit(next);
+                }finally{if(File.Exists(next))File.Delete(next);}
+                return;
+            }
             string temp=FileName+".part";
             long max=Size==0?8388608:Size;
             if(Reusable()){
-                File.Copy(Reuse,temp,true);
+                File.Copy(Reuse,temp,true);Copied=true;
                 Need(Matches(temp),"本机复用文件已变化，请重新核对。");
                 ct.ThrowIfCancellationRequested();Commit(temp);return;
             }
+            string failure="校验不符";
             for(int i=0;i<3;i++) {
                 ct.ThrowIfCancellationRequested();
                 try {
@@ -192,11 +243,21 @@ public static class Engine {
                     Commit(temp);return;
                 } catch(Exception ex) {
                     ct.ThrowIfCancellationRequested();
+                    var web=ex as WebException;
+                    if(web!=null){
+                        var response=web.Response as HttpWebResponse;
+                        failure=response==null?"连接失败 "+web.Status.ToString():"HTTP "+(int)response.StatusCode;
+                        if(response!=null)response.Dispose();
+                    }else if(ex is InvalidDataException)failure="来源、长度或格式不符";
+                    else if(ex is IOException)failure=ex.Message=="校验失败。"?"摘要不符":"读写失败";
+                    else failure=ex.GetType().Name;
                     if(i>=2 || (!(ex is WebException) && !(ex is IOException) && !(ex is InvalidDataException)))break;
                     ct.WaitHandle.WaitOne(400*(i+1));
                 }
             }
-            throw new InvalidDataException("下载或校验失败："+Path.GetFileName(FileName)+"。请检查网络和磁盘，重试会保留已校验的内容。");
+            string label=LocalObject!=null?"资源 "+Hash.Substring(0,10):Path.GetFileName(FileName);
+            if(label.Length>65)label=label.Substring(0,61)+"…";
+            throw new InvalidDataException(label+"（"+failure+"）");
         }
     }
     static Item Artifact(string path,string expected,Map m) {
@@ -221,29 +282,23 @@ public static class Engine {
     static string Fingerprint(byte[] raw) {
         using(var ms=new MemoryStream(raw))return Digest(ms,64);
     }
-    static readonly byte[] Entropy=Encoding.UTF8.GetBytes("Starpost|"+Pin+"|0.20.1|"+PackHash);
-    static byte[] CachedPack(string cache) {
-        try {
-            if(!File.Exists(cache) || new FileInfo(cache).Length>2097152)return null;
-            var data=ProtectedData.Unprotect(File.ReadAllBytes(cache),Entropy,DataProtectionScope.CurrentUser);
-            byte[] raw=data.Skip(64).ToArray();
-            if(Encoding.ASCII.GetString(data,0,64)==Fingerprint(raw))return raw;
-        }catch(Exception) { /* A copied or damaged update cannot authorize a download. */ }
-        return null;
-    }
-    static void SavePack(string cache,byte[] raw) {
-        byte[] content=Encoding.ASCII.GetBytes(Fingerprint(raw)).Concat(raw).ToArray();
-        byte[] sealedPack=ProtectedData.Protect(content,Entropy,DataProtectionScope.CurrentUser);
-        Directory.CreateDirectory(Path.GetDirectoryName(cache));
-        File.WriteAllBytes(cache+".part",sealedPack);
-        WriteAtomic(cache+".part",cache);
-    }
-
     sealed class Plan {
         public string Root,Version,Assets,Index,Game,Native,Log,Java,Marker,Client;
         public bool Fabric;
-        public string Cache,PackId,ModDir,Server,Group,Last,Source=Channel;
+        public string PackId,ModDir,Server,Group,Last,OwnerDirectory,Source=Channel;
         public bool Hosted,LegacyUnsafe,FlatNatives;
+        public Review Repair;
+        public bool Library,DeferMusic;
+        public int Deferred,Heap=3072;
+        public GameProfile Local;
+        public ForgePin Forge;
+        public string LaunchVersion;
+        public List<string> LoaderGame=new List<string>();
+        public int Major=25;
+        public string Loader,Seal,RuntimeBase="runtime/25",RuntimeUrl=Temurin,RuntimeHash=JreHash;
+        public long RuntimeSize=58599439;
+        public Map MetaLock;
+        public List<string> FabricArgs=new List<string>();
         public int Required;
         public byte[] ActivePack;
         public List<Item> Jars=new List<Item>();
@@ -252,16 +307,8 @@ public static class Engine {
         public Item LogFile;
         public Plan(string root,string version,bool optimized) {
             Root=Base(root,version);Version=version;
-            Cache=Child(Root,"versions/"+Version+"/mods.dat");
-            byte[] raw=null;
-            if(optimized && version==Pin) {
-                raw=CachedPack(Cache);
-                if(raw==null && File.Exists(Pack) && new FileInfo(Pack).Length<=1048576) {
-                    var seed=File.ReadAllBytes(Pack);
-                    if(Fingerprint(seed)==PackHash)raw=seed;
-                }
-            }
-            Select(raw);
+            Need(!optimized,"请选择清单中的优化方案。");
+            Select(null);
             Assets=Child(Root,"assets");
             Client=Child(Root,"versions/"+Version+"/client.jar");
             Log=Child(Root,"versions/"+Version+"/log.xml");
@@ -287,41 +334,53 @@ public static class Engine {
             AddFabric("org/ow2/asm/asm-util/9.10.1/asm-util-9.10.1.jar",95628,"1bb99d091fba2597dc6d51193e9bbcf0d8447e7ed96bd8f0198b18152f09655c");
             AddFabric("net/fabricmc/sponge-mixin/0.17.5+mixin.0.8.7/sponge-mixin-0.17.5+mixin.0.8.7.jar",1551593,"03f0065023bfc3045d71bfb99872451d9ad5a0800a5a0dac34ab8c7d5c134f5d");
             AddFabric("net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar",1988880,"d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad");
+            if(Library)return;
             using(var z=new ZipArchive(new MemoryStream(ActivePack),ZipArchiveMode.Read))
             using(var sr=new StreamReader(z.GetEntry("modrinth.index.json").Open())) {
                 Map index=Json(sr.ReadToEnd()),deps=(Map)index["dependencies"];
                 Need((string)deps["minecraft"]==Version && (string)deps["fabric-loader"]=="0.20.1","模组包与版本不匹配。");
                 foreach(Map mod in (object[])index["files"]) {
                     string path=(string)mod["path"],url=(string)((object[])mod["downloads"])[0];
-                    Need(Regex.IsMatch(path,@"\Amods/[\w.+-]+\.jar\z") && url.StartsWith("https://cdn.modrinth.com/data/",StringComparison.Ordinal),
-                        "不接受自定义优化包。");
+                    string name=path.StartsWith("mods/",StringComparison.Ordinal)?path.Substring(5):"";
+                    bool owner=Hosted&&OwnerDirectory!=null&&(url==OwnerDirectory+path||url==OwnerDirectory+"mods/"+Uri.EscapeDataString(name));
+                    bool git=Hosted&&url.StartsWith("https://github.com/",StringComparison.Ordinal);
+                    Need(ServerManifest.FileOk(name)&&(owner||git||url.StartsWith("https://cdn.modrinth.com/data/",StringComparison.Ordinal)),
+                        "模组文件名或来源无效。");
                     var hashes=(Map)mod["hashes"];
                     string sha=(string)hashes["sha512"];
-                    string target=Child(ModDir,path.Substring(5));
+                    string target=Path.Combine(ModDir,name);
                     if(Hosted && target.Length>245)target=Child(ModDir,sha.Substring(0,24)+".jar");
+                    Need(target.Length<=254,"路径过长，请从设置选择更短的本机游戏目录。");
                     var item=new Item(target,url,sha,Convert.ToInt64(mod["fileSize"])){Second=(string)hashes["sha1"]};
                     if(Hosted){
+                        item.Entry=mod;
+                        item.Owner=owner;
+                        if(hashes.ContainsKey("sha256"))item.Third=(string)hashes["sha256"];
+                        if(mod.ContainsKey("fabricId"))item.FabricId=mod["fabricId"] as string;
+                        item.Both=(string)((Map)mod["env"])["server"]=="required";
                         item.Backup=Child(Server,"local-changes");
-                        if(Last!=null)item.Reuse=Path.Combine(Last,Path.GetFileName(target));
+                        if(Last!=null){item.Reuse=Path.Combine(Last,Path.GetFileName(target));Ordinary(item.Reuse);}
                     }
                     Mods.Add(item);
                 }
-                Need(Mods.Count==(Hosted?Required:3) && Mods.Select(m=>m.FileName).Distinct(StringComparer.OrdinalIgnoreCase).Count()==Mods.Count,
+                Need(Hosted && Mods.Count==Required && Mods.Select(m=>m.FileName).Distinct(StringComparer.OrdinalIgnoreCase).Count()==Mods.Count,
                      "模组数量与清单不匹配。");
             }
         }
         public void Load(CancellationToken ct,bool online) {
             string h;
-            if(!Releases.TryGetValue(Version,out h))h=Release(Manifest(ct),Version);
+            if(Library)h=(string)MetaLock["game"];
+            else if(!Releases.TryGetValue(Version,out h))h=Release(Manifest(ct),Version);
             string path=Child(Root,"versions/"+Version+"/official.json");
             new Item(path,Meta+"v1/packages/"+h+"/"+Version+".json",h,0).Ensure(ct,online);
             Map v=Json(File.ReadAllText(path));
             Need((string)v["id"]==Version && (string)v["type"]=="release" && (string)v["mainClass"]==Main &&
-                 (int)((Map)v["javaVersion"])["majorVersion"]==25,"此正式版运行环境未适配，请使用 26.4.1。");
+                 (int)((Map)v["javaVersion"])["majorVersion"]==Major,"该正式版需要不同的 Java 运行环境，未安装。");
             var jvm=((object[])((Map)v["arguments"])["jvm"]).OfType<string>().ToList();
             LegacyUnsafe=jvm.Contains("--sun-misc-unsafe-memory-access=allow");
             FlatNatives=jvm.Contains("-Djava.library.path=$"+"{natives_directory}");
-            if(Fabric)FabricProfile();
+            if(Library&&Fabric)LibraryFabric(this,ct,online);
+            else if(Fabric)FabricProfile();
             foreach(Map lib in (object[])v["libraries"]) {
                 if(!Windows(lib))continue;
                 string name=(string)lib["name"];
@@ -343,34 +402,66 @@ public static class Engine {
             Artifact(idx,Meta+"v1/packages/"+a["sha1"]+"/"+Index+".json",a).Ensure(ct,online);
             var seen=new HashSet<string>();
             var all=(Map)Json(File.ReadAllText(idx))["objects"];
+            bool localOnly=DeferMusic||Environment.GetEnvironmentVariable("STARPOST_LOCAL_MUSIC_ONLY")=="1";
+            var restricted=new HashSet<string>(all.Where(m=>Regex.IsMatch(m.Key,@"(?:^|/)(?:music|records?|music_discs?)(?:/|$)",RegexOptions.IgnoreCase))
+                .Select(m=>(string)((Map)m.Value)["hash"]));
             foreach(var entry in all) {
                 var obj=(Map)entry.Value;string id=(string)obj["hash"];
                 if(!seen.Add(id))continue;
                 string suffix=id.Substring(0,2)+"/"+id;
                 var objFile=new Item(Child(Assets,"objects/"+suffix),"https://resources.download.minecraft.net/"+suffix,id,Convert.ToInt64(obj["size"]));
+                objFile.LocalObject=suffix;objFile.Music=restricted.Contains(id);objFile.LocalMusic=localOnly&&objFile.Music;
                 objFile.Route(Source,"assets/"+suffix);Objects.Add(objFile);
             }
             Need(Jars.Count>1 && Objects.Count>0,"游戏版本信息不完整。");
         }
+        internal static void Ordinary(string file){
+            for(string f=Path.GetFullPath(file);f!=null;f=Path.GetDirectoryName(f)){
+                try{Need((File.GetAttributes(f)&FileAttributes.ReparsePoint)==0,"模组目录不能包含链接。");}
+                catch(FileNotFoundException){}catch(DirectoryNotFoundException){}
+            }
+        }
+        public void Audit(){
+            if(!Hosted||!Fabric)return;
+            CheckMods();
+            var graph=new ServerManifest.FabricAudit{Game=Version};
+            foreach(var m in Mods){
+                Need(m.Valid(),"模组缺失或被修改，未切换组合。");
+                graph.Add(m.FileName,m.Entry);
+            }
+            graph.Finish();
+        }
         public void CheckMods() {
+            if(Library){Ordinary(Game);Ordinary(ModDir);return;}
             if(!Fabric)return;
             var expected=new HashSet<string>(Mods.Select(m=>m.FileName),StringComparer.OrdinalIgnoreCase);
             string dir=ModDir;
+            if(Hosted){
+                Ordinary(dir);Ordinary(Game);Ordinary(Marker);Ordinary(Marker+".mods");
+                foreach(var m in Mods){
+                    Ordinary(m.FileName);
+                    Need(!Directory.Exists(m.FileName),"模组位置存在同名目录。");
+                    if(File.Exists(m.FileName))Need(m.Valid()||m.Before!=null&&Good(m.FileName,0,m.Before),"本服模组有改动："+Path.GetFileName(m.FileName)+"。请点击「检查更新与修复」，核对备份或手动移出。");
+                }
+            }
             if(Directory.Exists(dir))foreach(string f in Directory.EnumerateFileSystemEntries(dir)) {
-                if(File.Exists(f) && f.EndsWith(".part",StringComparison.OrdinalIgnoreCase))continue;
-                Need(expected.Contains(f),"优化实例发现额外文件。请先移出 mods 或选择原版。");
+                if(!Hosted&&File.Exists(f)&&f.EndsWith(".part",StringComparison.OrdinalIgnoreCase))continue;
+                if(Hosted&&SideNote(f))continue;
+                Need(expected.Contains(f),Hosted?"本服整合包里有额外文件："+Path.GetFileName(f)+"。请先移出，未删除文件。":"优化实例发现额外文件。请先移出 mods 或选择原版。");
             }
         }
         public void Runtime(CancellationToken ct,bool online) {
-            string path=Child(Root,"runtime/temurin25.zip");
-            new Item(path,Temurin,JreHash,58599439).Ensure(ct,online);
+            if(Local!=null){VerifyLocal(Local);return;}
+            string path=Child(Root,Major==25?"runtime/temurin25.zip":RuntimeBase+".zip");
+            new Item(path,RuntimeUrl,RuntimeHash,RuntimeSize).Ensure(ct,online);
             using(var archive=ZipFile.OpenRead(path)) {
                 foreach(var entry in archive.Entries) {
                     ct.ThrowIfCancellationRequested();
                     if(entry.Name.Length==0)continue;
                     int slash=entry.FullName.IndexOf('/');
                     Need(slash>0,"Java 压缩包格式异常。");
-                    string file=Child(Root,"runtime/25/"+entry.FullName.Substring(slash+1));
+                    string file=Child(Root,RuntimeBase+"/"+entry.FullName.Substring(slash+1));
+                    if(Library){Ordinary(file);Ordinary(file+".part");}
                     if(File.Exists(file) && new FileInfo(file).Length==entry.Length) {
                         using(var input=entry.Open())if(Good(file,entry.Length,Digest(input,64)))continue;
                     }
@@ -382,7 +473,7 @@ public static class Engine {
                     WriteAtomic(file+".part",file);
                 }
             }
-            Need(File.Exists(Java),"未找到便携 Java 25。");
+            Need(File.Exists(Java),"未找到便携 Java "+Major+"。");
         }
     }
     static FileStream Lock(string root) {
@@ -391,7 +482,7 @@ public static class Engine {
         catch(IOException) {throw new InvalidDataException("另一个安装任务正在运行，请稍后再试。");}
     }
     static bool Installed(Plan p) {
-        return File.Exists(p.Marker)&&File.Exists(p.Java)&&File.Exists(p.Client)&&File.Exists(p.Log)
+        return (!p.Hosted||!File.Exists(p.Marker+".pending"))&&File.Exists(p.Marker)&&File.Exists(p.Java)&&File.Exists(p.Client)&&File.Exists(p.Log)
             && File.ReadAllText(p.Marker)==p.PackId+"-"+p.Version;
     }
     public static bool Ready(string root,string version,bool optimized) {
@@ -399,7 +490,13 @@ public static class Engine {
             return Installed(new Plan(root,version,optimized));
         }catch{return false;}
     }
-    static Plan ServerPlan(string root,string id,ServerPack input,bool displayOnly) {
+    internal static string StandardHandoff(string root,string version,bool optimized,out bool fabric){
+        var p=new Plan(root,version,optimized);
+        Need(Installed(p)&&Directory.Exists(p.Game),"请先在首页下载或修复游戏。");
+        fabric=p.Fabric;
+        return p.Game;
+    }
+    static Plan ServerPlan(string root,string id,ServerPack input,bool displayOnly,bool preview=false) {
         Need(Regex.IsMatch(id??"",@"\A[0-9a-f]{32}\z") && id!=new string('0',32),"请核对服务器标识。");
         Need(input!=null && (input.Pack==null || input.Pack.Length<=262144),"服务器清单无效。");
         var data=new ServerPack{Name=input.Name,Minecraft=input.Minecraft,Loader=input.Loader,
@@ -411,11 +508,17 @@ public static class Engine {
             (data.Loader=="0.20.1" && data.Count>0 && data.Count<=64 && Releases.ContainsKey(data.Minecraft)),
             "不支持此游戏与 Fabric 组合，未跳过必需模组。");
         var p=new Plan(root,data.Minecraft,false);
+        if(!displayOnly&&!plain){
+            p.OwnerDirectory=ServerManifest.OwnerDirectory(data);
+            Need(preview||!input.Github||input.GitApproval==id+"|"+data.Digest,"请先确认 GitHub 发行项目来源。");
+            Need(preview||p.OwnerDirectory==null||input.OwnerApproval==id+"|"+data.Digest,
+                 "请先核对并确认本服来源和所选内容。");
+        }
         p.Hosted=true;p.Fabric=data.Loader!="";p.ActivePack=data.Pack;p.Required=data.Count;
         string server=Child(p.Root,"servers/"+id);p.Server=server;
         // Configs, screenshots and saves belong to the server. Each manifest has
         // a separate immutable mod selection; no replacement or migration of worlds.
-        p.Game=Child(server,"game");
+        p.Game=Child(server,"games/"+p.Version+(p.Fabric?"-fabric":"-vanilla"));
         p.Native=Child(server,"natives/"+p.Version);
         p.Group=plain?"plain-"+p.Version:data.Digest;
         string set=Child(server,"sets/"+p.Group);
@@ -425,19 +528,21 @@ public static class Engine {
             string old=File.ReadAllText(prev);
             if(old!=p.Group&&Regex.IsMatch(old,@"\A[0-9a-f]{64}\z")){
                 string dir=Child(server,"sets/"+old);
-                if(File.Exists(Child(dir,".installed")))p.Last=Child(dir,"mods");
+                if(File.Exists(Child(dir,".installed"))||File.Exists(Child(dir,".installed.mods")))p.Last=Child(dir,"mods");
             }
         }
         p.PackId=id+"-"+data.Digest+"-"+data.Loader+"-"+data.Count;
         return p;
     }
     public static string PreviewServer(string root,string serverId,ServerPack pack){
-        var p=ServerPlan(root,serverId,pack,false);
+        var p=ServerPlan(root,serverId,pack,false,true);
         if(p.Fabric)p.FabricProfile();
         int good=0,reuse=0,changed=0,download=0,prior=0;
+        var needed=new List<string>();
         long bytes=0;
         foreach(var item in p.Mods){
             if(item.Valid()){good++;continue;}
+            needed.Add(Path.GetFileName(item.FileName));
             if(File.Exists(item.FileName))changed++;
             if(item.Reusable())reuse++;
             else {download++;bytes+=item.Size;}
@@ -449,40 +554,165 @@ public static class Engine {
         var msg=new StringBuilder();
         msg.Append(p.Version).Append(p.Fabric?" · Fabric 0.20.1":" · 原版");
         if(p.Fabric)msg.AppendFormat("  |  模组 {0} 项，已核 {1}，复用 {2}，需下载 {3}（{4:0.##} MiB）",p.Required,good,reuse,download,bytes/1048576d);
-        if(changed>0)msg.AppendFormat("\n{0} 个同名本地差异将在修复时另存到 local-changes。",changed);
+        if(needed.Count>0)msg.Append("\n待补齐或修复 ").Append(String.Join("、",needed.Take(3))).Append(needed.Count>3?" 等 "+needed.Count+" 项。":"。");
+        if(changed>0)msg.AppendFormat("\n{0} 个同名文件有改动。仅本版已登记的受管文件可确认备份后修复。",changed);
         if(prior>0)msg.AppendFormat("\n前一组 {0} 个文件不随本组加载，留在原目录。",prior);
-        try{p.CheckMods();}catch(InvalidDataException){msg.Append("\n此组存在额外文件，请在同步前自行移出；不会自动删除。");}
+        try{p.Repair=Inspect(p);ApplyReview(p);p.CheckMods();}catch(InvalidDataException ex){msg.Append("\n").Append(ex.Message);}
         msg.Append("\n本体和运行环境另行校验。存档、配置和个人目录保留。");
         return msg.ToString();
     }
     public static bool ReadyServer(string root,string serverId,ServerPack pack) {
         try {
             var p=ServerPlan(root,serverId,pack,true);
-            return Installed(p) && (!p.Fabric || (Directory.Exists(p.ModDir) &&
+            return (Installed(p)||ModsInstalled(p)) && (!p.Fabric || (Directory.Exists(p.ModDir) &&
                 Directory.GetFiles(p.ModDir,"*.jar").Length==p.Required));
         }catch{return false;}
     }
-    public static string InstallServer(string root,string serverId,ServerPack pack,string channel,Action<string,int> progress,CancellationToken ct) {
+    internal static bool FullServer(string root,string id,ServerPack pack){
+        try{return Installed(ServerPlan(root,id,pack,true));}catch{return false;}
+    }
+    internal static bool NeedsMusic(string root,string id,ServerPack pack){
+        try{return File.Exists(ServerPlan(root,id,pack,true).Marker+".pending");}catch{return false;}
+    }
+    static bool ModsInstalled(Plan p){
+        string marker=p.Marker+".mods";
+        return p.Hosted&&p.Fabric&&File.Exists(marker)&&new FileInfo(marker).Length<220&&
+            File.ReadAllText(marker)==p.PackId;
+    }
+    public static string InstallServer(string root,string serverId,ServerPack pack,string channel,Action<string,int> progress,CancellationToken ct,bool modsOnly=false,bool deferMusic=false) {
+        return ApplyServer(root,serverId,pack,channel,progress,ct,modsOnly,deferMusic,null);
+    }
+    internal static string ApplyServer(string root,string serverId,ServerPack pack,string channel,Action<string,int> progress,CancellationToken ct,bool modsOnly,bool deferMusic,Review review) {
         if(progress==null)progress=(s,i)=>{};
         ct.ThrowIfCancellationRequested();
         var p=ServerPlan(root,serverId,pack,false);
         Need(channel=="official" || channel=="bmclapi" || channel=="auto","请选择有效的下载渠道。");
-        p.Source=channel;
+        p.Source=channel;p.DeferMusic=deferMusic;p.Repair=review;
         try {
             using(Lock(p.Root)) {
                 progress("核对服务器与官方游戏版本",0);
                 ServerManifest.VerifyVersions(pack,ct);
-                p.Load(ct,true);
-                Deploy(p,progress,ct);
+                if(modsOnly&&p.Fabric){
+                    p.FabricProfile();ApplyReview(p);p.CheckMods();
+                    int index=0;
+                    foreach(var m in p.Mods){
+                        progress("校验模组 · "+Path.GetFileName(m.FileName),90*index++/p.Mods.Count);
+                        m.Ensure(ct,true);
+                    }
+                    p.Audit();ct.ThrowIfCancellationRequested();
+                    Directory.CreateDirectory(p.Game);
+                    string next=p.Marker+"."+Guid.NewGuid().ToString("N").Substring(0,8);
+                    File.WriteAllText(next,p.PackId);WriteAtomic(next,p.Marker+".mods");
+                }else{p.Load(ct,true);Deploy(p,progress,ct);}
+                RememberJars(p);
                 string prev=Child(p.Server,"last-set.txt");
                 File.WriteAllText(prev+".part",p.Group);WriteAtomic(prev+".part",prev);
+                if(p.Deferred!=0){
+                    string note="已核对 "+p.Required+" 个模组，可接力。还缺 "+p.Deferred+" 个音乐资源，请稍后点「补齐资源」。";
+                    progress(note,99);return note;
+                }
                 string msg=p.Version+(p.Fabric?" · Fabric 0.20.1 · 已校验 "+p.Required+" 个指定模组":" · 原版")+"，本服已就绪。";
-                progress(msg,100);return msg;
+                if(modsOnly&&p.Fabric)msg="仅模组已同步，可接力。可再同步本体和资源。";
+                progress(msg,modsOnly&&p.Fabric?99:100);return msg;
             }
         } catch(Exception e) {
             ct.ThrowIfCancellationRequested();
-            var why=e.GetBaseException() as InvalidDataException;
-            throw new IOException(why==null?"本服同步失败，保留原有版本。请检查网络或磁盘后重试。":why.Message);
+            var group=e as AggregateException;
+            var why=group==null?e as InvalidDataException:group.Flatten().InnerExceptions.OfType<InvalidDataException>().FirstOrDefault();
+            if(why!=null)throw new IOException(why.Message);
+            if(e is WebException)throw new IOException("版本或下载来源暂不可用，已校验的文件会保留，请稍后重试。");
+            throw new IOException("本服同步未完成，请检查网络、磁盘与文件权限。已下载的文件会保留，可点重试。");
+        }
+    }
+    // This receipt can only reveal two paths. It never becomes an install or launch approval.
+    static byte[] LocationStamp(Plan p,ServerEntry item,string sourceHash,CancellationToken ct){
+        const string changed="本机记录、清单或目录有变化，请在线重新核对。";
+        string last=Child(p.Server,"last-set.txt"),fallback=Child(p.Game,"mods");
+        foreach(var f in new[]{last,p.Game,p.ModDir,p.Marker,p.Marker+".mods",fallback})Plan.Ordinary(f);
+        Need(Directory.Exists(p.Game)&&Directory.Exists(p.ModDir)&&(Installed(p)||ModsInstalled(p))&&
+            File.Exists(last)&&new FileInfo(last).Length<128&&File.ReadAllText(last)==p.Group&&
+            !File.Exists(fallback)&&(!Directory.Exists(fallback)||!Directory.EnumerateFileSystemEntries(fallback).Any()),changed);
+        if(Regex.IsMatch(item.source,@"\A[A-Za-z]:\\")){
+            Plan.Ordinary(item.source);
+            if(String.Equals(item.source,BuiltIn.Station,StringComparison.OrdinalIgnoreCase))Need(StationFeed.Matches(p.Root,item.source,sourceHash),changed);
+            else Need(File.Exists(item.source)&&new FileInfo(item.source).Length<=262144&&
+                ServerManifest.RawStamp(File.ReadAllBytes(item.source))==sourceHash,changed);
+        }
+        var names=Directory.GetFileSystemEntries(p.ModDir).Where(f=>!SideNote(f)).OrderBy(x=>x,StringComparer.Ordinal).ToArray();
+        Need(names.Length==item.count&&names.Length>=1&&names.Length<=64,changed);
+        var hashes=new List<string>();
+        foreach(var file in names){
+            ct.ThrowIfCancellationRequested();Plan.Ordinary(file);
+            Need(ServerManifest.FileOk(Path.GetFileName(file))&&File.Exists(file)&&new FileInfo(file).Length<=134217728,changed);
+            using(var fs=File.OpenRead(file))hashes.Add(Path.GetFileName(file)+"="+Digest(fs,128));
+        }
+        var state=new{p.Root,p.Game,p.ModDir,item.id,item.source,item.address,item.installed,item.loader,item.digest,
+                      item.releaseKey,item.personal,item.selectedMods,sourceHash,hashes};
+        using(var sha=SHA256.Create())return sha.ComputeHash(Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(state)));
+    }
+    internal static string RememberLocation(string root,ServerEntry item,ServerPack pack,CancellationToken ct){
+        try{
+            var p=ServerPlan(root,item.id,pack,false);
+            using(Lock(p.Root)){
+                p.FabricProfile();p.Audit();
+                var proof=LocationStamp(p,item,pack.SourceStamp,ct);
+                return pack.SourceStamp+"."+Convert.ToBase64String(ProtectedData.Protect(proof,null,DataProtectionScope.CurrentUser));
+            }
+        }catch{ct.ThrowIfCancellationRequested();return null;}
+    }
+    internal static string[] LastLocation(string root,ServerEntry item,CancellationToken ct){
+        const string error="上次组合无法核实。请在线核对清单和本机文件。";
+        try{
+            var data=item.offlineProof.Split('.');
+            Need(data.Length==2&&data[0].Length==64,error);
+            var p=ServerPlan(root,item.id,new ServerPack{Digest=item.digest,Minecraft=item.installed,Loader=item.loader,Count=item.count},true);
+            byte[] saved=ProtectedData.Unprotect(Convert.FromBase64String(data[1]),null,DataProtectionScope.CurrentUser);
+            Need(saved.SequenceEqual(LocationStamp(p,item,data[0],ct)),error);
+            return new[]{p.Game,p.ModDir};
+        }catch{ct.ThrowIfCancellationRequested();throw new InvalidDataException(error);}
+    }
+    internal static string[] ServerHandoff(string root,string serverId,ServerPack pack,CancellationToken ct) {
+        var p=ServerPlan(root,serverId,pack,false);
+        using(Lock(p.Root)){
+            Need((Installed(p)||ModsInstalled(p))&&Directory.Exists(p.Game),"本服游戏目录未就绪，请先同步或修复。");
+            if(p.Fabric){
+                p.FabricProfile();p.CheckMods();
+                foreach(var mod in p.Mods)mod.Ensure(ct,false);
+                p.Audit();
+                string fallback=Child(p.Game,"mods");
+                Need(!Directory.Exists(fallback)||!Directory.EnumerateFileSystemEntries(fallback).Any(),
+                    "本服游戏目录下另有 mods 内容，请先核对并移出，未改动文件。");
+            }
+            return new[]{p.Game,p.Fabric?p.ModDir:""};
+        }
+    }
+    // Only the active, reviewed set. Keep the unmanaged external instance out of the synced folders.
+    internal static string MakeRelay(string root,string id,ServerPack pack,CancellationToken ct){
+        var p=ServerPlan(root,id,pack,false);
+        using(Lock(p.Root)){
+            Need(p.Fabric&&(Installed(p)||ModsInstalled(p)),"请先同步本服模组。");
+            p.FabricProfile();p.Audit();ct.ThrowIfCancellationRequested();
+            string basePath=Child(p.Server,"relay");
+            string name=p.Group.Substring(0,10)+"-"+Guid.NewGuid().ToString("N").Substring(0,10);
+            string final=Child(basePath,name),temp=final+".preparing",mods=Child(temp,"mods");
+            Plan.Ordinary(mods);Plan.Ordinary(final);
+            Need(!Directory.Exists(temp)&&!Directory.Exists(final),"接力目录已存在。");
+            Directory.CreateDirectory(mods);
+            foreach(var mod in p.Mods){
+                ct.ThrowIfCancellationRequested();
+                string target=Path.Combine(mods,Path.GetFileName(mod.FileName));
+                Plan.Ordinary(target);Plan.Ordinary(mod.FileName);
+                Need(target.Length<255,"接力路径过长，改用较短的游戏根目录。");
+                using(var src=File.OpenRead(mod.FileName))
+                using(var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                    Copy(src,output,mod.Size,ct);
+                Need(Good(target,mod.Size,mod.Hash)&&(mod.Second==null||Good(target,mod.Size,mod.Second))&&
+                    (mod.Third==null||Good(target,mod.Size,mod.Third)),"接力副本与当前清单不符。");
+            }
+            ct.ThrowIfCancellationRequested();
+            Need(Directory.EnumerateFileSystemEntries(mods).Count()==p.Required,"接力文件有变化。");
+            Directory.Move(temp,final);
+            return final;
         }
     }
     public static Process LaunchServer(string root,string serverId,ServerPack pack,string address,GameAccount account) {
@@ -494,35 +724,10 @@ public static class Engine {
             ct.ThrowIfCancellationRequested();
             var p=new Plan(root,version,optimized);
             using(Lock(p.Root)) {
-                string note="";
-                if(p.Fabric) {
-                    progress("检查三个已选模组的正式版本",0);
-                    byte[] updated=null;
-                    try { updated=ModUpdates.Resolve(version,"0.20.1",p.ActivePack,ct); }
-                    catch { ct.ThrowIfCancellationRequested(); note="未能查新，保留已核验的模组。"; }
-                    if(updated!=null && updated.Length<=1048576 && ModUpdates.Trusted(updated)
-                       && Fingerprint(updated)!=p.PackId) {
-                        var candidate=new Plan(root,version,optimized);
-                        candidate.Select(updated);
-                        try {
-                            candidate.Load(ct,true);
-                            Deploy(candidate,progress,ct);
-                            ct.ThrowIfCancellationRequested();
-                            SavePack(candidate.Cache,updated);
-                            string done="已准备 "+version+" 优化版，模组更新已校验。原实例单独保留。";
-                            progress(done,100);
-                            return done;
-                        } catch {
-                            ct.ThrowIfCancellationRequested();
-                            note="更新未完成，保留原有模组。";
-                        }
-                    }
-                }
                 progress("读取 Mojang 官方版本信息",0);
                 p.Load(ct,true);
                 Deploy(p,progress,ct);
-                string msg=p.Fabric?"已准备 "+version+" 优化版（Fabric + 3 项优化）。"+note:
-                   optimized?"优化包缺失或不匹配，已准备 "+version+" 原版。":"已准备 "+version+" 原版。";
+                string msg="已准备 "+version+" 原版。";
                 progress(msg,100);return msg;
             }
         } catch(Exception ex) {
@@ -532,35 +737,73 @@ public static class Engine {
         }
     }
     static void Deploy(Plan p,Action<string,int> progress,CancellationToken ct) {
-        p.CheckMods();
-        if(!p.Hosted && File.Exists(p.Marker))File.Delete(p.Marker);
-        progress("准备便携 Java 25",3);p.Runtime(ct,true);
+        ApplyReview(p);p.CheckMods();
+        if(!p.Hosted&&!p.Library && File.Exists(p.Marker))File.Delete(p.Marker);
+        progress((p.Local==null?"准备便携 Java ":"核对本机 Java ")+p.Major,3);p.Runtime(ct,true);
         var all=p.Jars.Concat(new[]{p.LogFile}).Concat(p.Mods).Concat(p.Objects).ToArray();
         long total=all.Sum(i=>i.Size),done=0;
         int files=0,last=5;object gate=new object();
         bool switched=false;
         progress(p.Source=="official"?"从官方源校验游戏、库和资源":"校验游戏、库和资源 · 官方 / BMCLAPI",5);
-        Parallel.ForEach(all,new ParallelOptions{MaxDegreeOfParallelism=12,CancellationToken=ct},item=>{
+        var failed=new List<string>();int checkedOk=0,reused=0,missingMusic=0;
+        var lastSignal=System.Diagnostics.Stopwatch.StartNew();
+        foreach(var j in p.Jars)j.GroupName=j.FileName==p.Client?"游戏本体":"游戏库";
+        foreach(var j in p.Mods)j.GroupName="模组";
+        p.LogFile.GroupName="日志配置";
+        Parallel.ForEach(all,new ParallelOptions{MaxDegreeOfParallelism=8,CancellationToken=ct},item=>{
             item.Switched=mirror=>{
                 lock(gate)if(!switched) {
                     switched=true;progress(mirror?"部分文件改用 BMCLAPI，仍按官方摘要校验":"部分文件已回退官方源",last);
                 }
             };
-            item.Ensure(ct,true);
+            string err=null;
+            try{item.Ensure(ct,true);}
+            catch(InvalidDataException issue){err=issue.Message;}
+            catch(WebException net){
+                var response=net.Response as HttpWebResponse;
+                err=Path.GetFileName(item.FileName)+" · "+(response==null?net.Status.ToString():"HTTP "+(int)response.StatusCode);
+                if(response!=null)response.Dispose();
+            }
+            catch(IOException){err="文件读写失败 "+Path.GetFileName(item.FileName);}
+            catch(UnauthorizedAccessException){err="目标目录不可写";}
+            ct.ThrowIfCancellationRequested();
             lock(gate) {
+                if(err!=null){
+                    var line=(item.GroupName??"资源")+" "+err;
+                    if(item.Music&&!File.Exists(item.FileName))missingMusic++;
+                    failed.Add(line);if(failed.Count<=12)progress("待修复 · "+line,last);
+                }else{checkedOk++;if(item.Copied)reused++;}
                 done+=item.Size; files++; int percent=5+(int)(done*94/total);
-                if(percent>last || files%100==0) {
-                    last=percent;progress("安装与校验  "+files+" / "+all.Length,percent);
+                if(percent>last || files%100==0||lastSignal.ElapsedMilliseconds>1500||files==all.Length) {
+                    lastSignal.Restart();
+                    last=percent;progress("已核 "+checkedOk+" / "+all.Length+" · 复用 "+reused+(failed.Count==0?"":" · 待补 "+failed.Count),percent);
                 }
             }
         });
         ct.ThrowIfCancellationRequested();
+        if(failed.Count>0){
+            if((p.Library||p.Hosted)&&failed.Count==missingMusic)p.Deferred=missingMusic;
+            else{
+                string reason=failed.Count==missingMusic?"还缺 "+missingMusic+" 个音乐资源。":failed.Count+" 项未完成。"+failed.First();
+                throw new InvalidDataException(reason+" 已校验 "+checkedOk+" / "+all.Length+" 项，保留已下载内容，重试仅补缺。");
+            }
+        }
         Directory.CreateDirectory(p.Game);
         foreach(string sub in new[]{"java","jna","netty","lwjgl"})Directory.CreateDirectory(Child(p.Native,sub));
-        p.CheckMods();
+        p.CheckMods();p.Audit();
         Directory.CreateDirectory(Path.GetDirectoryName(p.Marker));
+        if(p.Deferred!=0&&p.Hosted){
+            string pending=p.Marker+".pending",temp=p.Marker+"."+Guid.NewGuid().ToString("N");
+            Plan.Ordinary(pending);Plan.Ordinary(pending+".part");
+            File.WriteAllText(pending+".part",p.Deferred.ToString());WriteAtomic(pending+".part",pending);
+            File.WriteAllText(temp,p.PackId);WriteAtomic(temp,p.Marker+".mods");
+            return;
+        }
+        if(p.Forge!=null)PrepareForge(p,progress,ct);
+        if(p.Library){LibraryMarker(p);return;}
         File.WriteAllText(p.Marker+".part",p.PackId+"-"+p.Version);
         WriteAtomic(p.Marker+".part",p.Marker);
+        if(p.Hosted){Plan.Ordinary(p.Marker+".pending");if(File.Exists(p.Marker+".pending"))File.Delete(p.Marker+".pending");}
     }
     static string Server(string input) {
         if(String.IsNullOrWhiteSpace(input))return "";
@@ -578,21 +821,22 @@ public static class Engine {
         return "\""+s+"\"";
     }
     static List<string> VM(Plan p) {
-        var a=new List<string>{"-Xms512M","-Xmx3G","-XX:-CreateCoredumpOnCrash","-XX:ErrorFile=NUL",
+        var a=new List<string>{"-Xms512M","-Xmx"+p.Heap+"M","-XX:-CreateCoredumpOnCrash","-XX:ErrorFile=NUL",
             "-XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump",
             "--enable-native-access=ALL-UNNAMED",
             "-Djava.library.path="+(p.FlatNatives?p.Native:Child(p.Native,"java")),
             "-Djna.tmpdir="+(p.FlatNatives?p.Native:Child(p.Native,"jna")),
             "-Dorg.lwjgl.system.SharedLibraryExtractPath="+(p.FlatNatives?p.Native:Child(p.Native,"lwjgl")),
             "-Dio.netty.native.workdir="+(p.FlatNatives?p.Native:Child(p.Native,"netty")),
-            "-Dminecraft.launcher.brand=Starpost","-Dminecraft.launcher.version=1.0",
+            "-Dminecraft.launcher.brand=Starpost","-Dminecraft.launcher.version=3.4.0",
             "-Dlog4j.configurationFile="+new Uri(p.Log).AbsoluteUri};
         if(p.LegacyUnsafe)a.Add("--sun-misc-unsafe-memory-access=allow");
-        else a.AddRange(new[]{"-XX:StackShadowPages=32","--add-exports","java.base/jdk.internal.misc=ALL-UNNAMED"});
-        if(p.Fabric)a.AddRange(new[]{"-XX:+UnlockDiagnosticVMOptions","-XX:-UseBASE64Intrinsics","-DFabricMcEmu= net.minecraft.client.main.Main "});
+        else if(p.Major==25)a.AddRange(new[]{"-XX:StackShadowPages=32","--add-exports","java.base/jdk.internal.misc=ALL-UNNAMED"});
+        if(p.Library)a.AddRange(p.FabricArgs);
+        else if(p.Fabric)a.AddRange(new[]{"-XX:+UnlockDiagnosticVMOptions","-XX:-UseBASE64Intrinsics","-DFabricMcEmu= net.minecraft.client.main.Main "});
         if(p.Hosted && p.Fabric)a.Add("-Dfabric.modsFolder="+p.ModDir);
         a.Add("-cp");a.Add(String.Join(";",p.Jars.Select(j=>j.FileName)));
-        a.Add(p.Fabric?Knot:Main);
+        a.Add(p.Forge!=null?ForgeMain:p.Fabric?(p.Library&&p.Loader.StartsWith("quilt-",StringComparison.Ordinal)?QuiltKnot:Knot):Main);
         return a;
     }
     public static Process Launch(string root,string version,bool optimized,string address,GameAccount account) {
@@ -600,28 +844,32 @@ public static class Engine {
     }
     static Process Start(Plan p,string address,GameAccount account) {
         string server=Server(address);
-        Need(account!=null && !String.IsNullOrEmpty(account.AccessToken) &&
+        Need(account!=null && account.Current && !String.IsNullOrEmpty(account.AccessToken) &&
              Regex.IsMatch(account.Name??"",@"\A\w{1,16}\z") && Regex.IsMatch(account.Uuid??"",@"\A[0-9a-fA-F]{32}\z")
              && !String.IsNullOrWhiteSpace(account.ClientId),"请先完成正版账号登录。");
         try {
             using(Lock(p.Root)) {
                 Need(Installed(p),"请先安装或修复本版本。");
-                p.Load(CancellationToken.None,false);p.CheckMods();p.Runtime(CancellationToken.None,false);
+                p.Load(CancellationToken.None,false);p.CheckMods();p.Audit();p.Runtime(CancellationToken.None,false);
                 foreach(var f in p.Jars.Concat(p.Mods).Concat(new[]{p.LogFile}).Concat(p.Objects))
-                    f.Ensure(CancellationToken.None,false);
+                    if(!p.Library||!p.DeferMusic||!f.Music||File.Exists(f.FileName))f.Ensure(CancellationToken.None,false);
+                if(p.Forge!=null)LoadForge(p);
                 var args=VM(p);
-                args.AddRange(new[]{"--username",account.Name,"--version",p.Version,"--gameDir",p.Game,
+                args.AddRange(new[]{"--username",account.Name,"--version",p.LaunchVersion??p.Version,"--gameDir",p.Game,
                     "--assetsDir",p.Assets,"--assetIndex",p.Index,"--uuid",account.Uuid,
                     "--accessToken",account.AccessToken,"--clientId",account.ClientId,
                     "--xuid",account.Xuid??"","--versionType","release"});
+                args.AddRange(p.LoaderGame);
+                if(p.Library && p.Major<=21)args.AddRange(new[]{"--userType","msa"});
                 if(server.Length>0)args.AddRange(new[]{"--quickPlayMultiplayer",server});
                 var info=new ProcessStartInfo(p.Java,String.Join(" ",args.Select(Quote))) {
                     UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=p.Game
                 };
                 foreach(string key in new[]{"_JAVA_OPTIONS","JAVA_TOOL_OPTIONS","JDK_JAVA_OPTIONS","CLASSPATH"})
                     info.EnvironmentVariables.Remove(key);
-                info.EnvironmentVariables["JAVA_HOME"]=Child(p.Root,"runtime/25");
+                info.EnvironmentVariables["JAVA_HOME"]=Path.GetDirectoryName(Path.GetDirectoryName(p.Java));
                 Need(info.Arguments.Length<32000,"启动路径过长，请改用较短的本机安装目录。");
+                Need(account.Current,"游戏授权已过期，请返回游戏账号页重新授权。");
                 return Process.Start(info);
             }
         } catch(InvalidDataException){throw;}

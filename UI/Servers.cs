@@ -11,6 +11,15 @@ using System.Windows.Controls;
 
 namespace Starpost {
 sealed class ServerEntry {
+    public string iconPng {get;set;}
+    public string lastSync {get;set;}
+    public string announcement {get;set;}
+    public string localRelease {get;set;}
+    public string profileId {get;set;}
+    [ScriptIgnore] public string feedNote {get;set;}
+    public string offlineProof {get;set;}
+    public string syncReceipt {get;set;}
+    public PersonalChoice[] personal {get;set;}
     public string id {get;set;}
     public string name {get;set;}
     public string address {get;set;}
@@ -35,7 +44,7 @@ sealed partial class MainWindow {
     const int ServerLimit=32;
     readonly CancellationTokenSource pingStop=new CancellationTokenSource();
     bool refreshing;
-    ServerEntry SelectedServer {get{return prefs.servers.FirstOrDefault(x=>x.id==prefs.selected);}}
+    ServerEntry SelectedServer {get{return (prefs.servers??new List<ServerEntry>()).FirstOrDefault(x=>x.id==prefs.selected)??(prefs.standard?null:prefs.solo?prefs.standalone:prefs.bundled);}}
     string ChannelName {get{return prefs.channel=="official"?"仅官方":prefs.channel=="bmclapi"?"国内镜像优先":"自动";}}
     static bool ValidSource(string value){
         if(String.IsNullOrEmpty(value))return true;
@@ -48,14 +57,25 @@ sealed partial class MainWindow {
     }
     static bool ValidServer(ServerEntry x){
         return x!=null&&Regex.IsMatch(x.id??"",@"\A[a-f0-9]{32}\z")&&!String.IsNullOrWhiteSpace(x.name)&&x.name.Length<=36&&
-            !Regex.IsMatch(x.name,@"[\x00-\x1F\u202A-\u202E\u2066-\u2069]")&&!String.IsNullOrEmpty(x.address)&&AddressOk(x.address)&&
+            !Regex.IsMatch(x.name,@"[\x00-\x1F\u202A-\u202E\u2066-\u2069]")&&x.address!=null&&(x.address!=""||!String.IsNullOrEmpty(x.source))&&AddressOk(x.address)&&
             x.version!=null&&(x.version==""||VersionOk(x.version))&&x.source!=null&&ValidSource(x.source)&&
             (x.version==""||x.source=="");
     }
     void NormalizeServers(){
         var seen=new HashSet<string>();
         prefs.servers=(prefs.servers??new List<ServerEntry>()).Where(x=>ValidServer(x)&&seen.Add(x.id)).Take(ServerLimit).ToList();
-        if(SelectedServer==null)prefs.selected=null;
+        if(prefs.selected!=null&&!prefs.servers.Any(x=>x.id==prefs.selected)){prefs.selected=null;prefs.standard=true;prefs.solo=false;}
+        if(prefs.bundled==null||!Regex.IsMatch(prefs.bundled.id??"",@"\A[a-f0-9]{32}\z")||seen.Contains(prefs.bundled.id))
+            prefs.bundled=new ServerEntry{id=Guid.NewGuid().ToString("N")};
+        prefs.optimized=false;
+        if(String.IsNullOrWhiteSpace(prefs.bundled.name)||prefs.bundled.name.Length>36)prefs.bundled.name="群星驿站 · 本群";
+        prefs.bundled.source=BuiltIn.Station;
+        if(prefs.standalone==null||!Regex.IsMatch(prefs.standalone.id??"",@"\A[a-f0-9]{32}\z")||seen.Contains(prefs.standalone.id)||prefs.standalone.id==prefs.bundled.id)
+            prefs.standalone=new ServerEntry{id=Guid.NewGuid().ToString("N")};
+        prefs.standalone.name="旧优化示例";prefs.standalone.address="";prefs.standalone.version="";
+        prefs.standalone.source=BuiltIn.Legacy;
+        prefs.bundled.version="";prefs.bundled.address=AddressOk(prefs.stationAddress)?prefs.stationAddress??"":"";
+
         if(prefs.channel!="official"&&prefs.channel!="bmclapi")prefs.channel="auto";
     }
     void ChannelDialog(){
@@ -69,39 +89,9 @@ sealed partial class MainWindow {
             ActionButton("仅官方",()=>choose("official"),prefs.channel=="official"),
             ActionButton("国内镜像优先",()=>choose("bmclapi"),prefs.channel=="bmclapi"));
     }
-    void ListServers(){
-        Heading("我的服务器","选服后在首页查看整合包。点「刷新状态」时，无端口域名优先查 SRV 记录。每个地址只查一个目标。");
-        var actions=new DockPanel{Margin=new Thickness(0,0,0,20)};
-        var add=ActionButton("＋ 添加服务器",()=>EditServer(null),true);
-        DockPanel.SetDock(add,Dock.Right);Add(actions,add);
-        var check=ActionButton(refreshing?"查询中…":"刷新状态",RefreshStatus);
-        check.IsEnabled=prefs.servers.Count>0&&!refreshing;
-        check.Margin=new Thickness(0,0,10,0);DockPanel.SetDock(check,Dock.Right);Add(actions,check);
-        var back=ActionButton(SelectedServer==null?"默认游戏":"切回默认游戏",()=>SelectServer(null));
-        back.HorizontalAlignment=HorizontalAlignment.Left;
-        Add(actions,back);Add(Body,actions);
-        if(prefs.servers.Count==0){
-            Row("添加第一个服务器","填入服主给你的地址。原版可以直接选游戏版本。使用模组时，再选择服主发布的清单。");
-            return;
-        }
-        foreach(var item in prefs.servers){
-            bool active=item==SelectedServer;
-            var panel=new StackPanel{Orientation=Orientation.Horizontal};
-            var edit=ActionButton("编辑",()=>EditServer(item));edit.MinWidth=70;edit.Margin=new Thickness(0,0,9,0);Add(panel,edit);
-            Add(panel,ActionButton(active?"已选用":"选用",()=>SelectServer(item.id),active));
-            var border=new Border{BorderThickness=new Thickness(0,1,0,0),BorderBrush=Ink("#354462"),Padding=new Thickness(0,16,0,16)};
-            var row=new DockPanel();border.Child=row;DockPanel.SetDock(panel,Dock.Right);Add(row,panel);
-            var text=new StackPanel{Margin=new Thickness(0,0,16,0)};
-            Add(text,Copy(item.name,18,active?"#FFDA95":"#F6F8FF",true));
-            Add(text,Copy(item.address+"   ·   "+item.Mode+(item.installed==null?"":"   ·   上次同步 "+item.installed),14,"#B7CCE8"));
-            string s=item.status??"未查询";
-            Add(text,Copy(s,14,s.StartsWith("在线")?"#99E5C5":"#9DAFCC"));
-            Add(row,text);Add(Body,border);
-        }
-    }
     async void RefreshStatus(){
-        if(refreshing||preview||prefs.servers.Count==0)return;
-        refreshing=true;var items=prefs.servers.ToArray();
+        if(refreshing||preview)return;
+        refreshing=true;var items=ServerRows().Where(x=>x.address!="").ToArray();
         foreach(var row in items)row.status="查询中…";
         ListServers();
         try{
@@ -109,7 +99,7 @@ sealed partial class MainWindow {
                 await Task.WhenAll(items.Select(async row=>{
                     await lanes.WaitAsync(pingStop.Token);
                     try{
-                        if(!prefs.servers.Contains(row))return;
+                        if(row!=prefs.bundled&&!prefs.servers.Contains(row))return;
                         string status=await Task.Run(()=>ServerPing.Query(row.address,pingStop.Token),pingStop.Token);
                         row.status=status+"    "+DateTime.Now.ToString("HH:mm:ss");
                         if(tab==3&&!OverlayVisible)ListServers();
@@ -123,19 +113,21 @@ sealed partial class MainWindow {
         }
     }
     void SaveList(List<ServerEntry> next,string selected,bool home){
-        var previous=prefs.servers;string old=prefs.selected;
+        var previous=prefs.servers;string old=prefs.selected;bool oldStandard=prefs.standard,oldSolo=prefs.solo;
         prefs.servers=next;prefs.selected=selected;
+        if(old!=null||selected!=null){prefs.standard=true;prefs.solo=false;}
         try{SavePreferences();}
-        catch{prefs.servers=previous;prefs.selected=old;Notice("无法保存","请检查本地用户文件夹的写入权限。");return;}
+        catch{prefs.servers=previous;prefs.selected=old;prefs.standard=oldStandard;prefs.solo=oldSolo;Notice("未保存","请检查本机账户目录的写入权限。");return;}
         Dismiss();report="";ready=false;
-        Navigate(home?0:3);ReadStateLater();
+        serverFocus=home?selected:null;Navigate(3);ReadStateLater();
     }
     void SelectServer(string id){SaveList(prefs.servers,id,true);}
-    TextBox Field(string caption,string value,int limit){
-        Add(Dialog,Copy(caption,14,"#D3E2F8"));
+    TextBox Field(string caption,string value,int limit,Panel parent=null){
+        parent=parent??Dialog;
+        Add(parent,Copy(caption,14,"#D3E2F8"));
         var box=new TextBox{Text=value??"",MaxLength=limit,FontSize=15,Padding=new Thickness(9,5,9,5),Margin=new Thickness(0,3,0,4),
             Background=Ink("#0B1529"),Foreground=Ink("#FFFFFF"),CaretBrush=Ink("#FFFFFF"),BorderBrush=Ink("#556583")};
-        Add(Dialog,box);return box;
+        Add(parent,box);return box;
     }
     void RemoveServer(ServerEntry item){
         DialogStart("移除「"+item.name+"」？","只移除列表项，游戏文件和存档会保留。已有手札仍可在「社区」的「换一本」里查看。");
@@ -144,13 +136,16 @@ sealed partial class MainWindow {
             SaveList(next,prefs.selected==item.id?null:prefs.selected,false);
         },true));
     }
-    void EditServer(ServerEntry old){
+    void EditServer(ServerEntry old,string import=null){
         if(old==null&&prefs.servers.Count>=ServerLimit){Notice("服务器列表已满","目前最多保留 32 个服务器。");return;}
-        DialogStart(old==null?"添加服务器":"编辑服务器","无端口的域名将原样交给 Java 版解析。选用后可在首页查看整合包，再决定是否同步。");
-        var name=Field("服务器名称",old==null?"":old.name,36);
-        var address=Field("地址   ·   例如 play.example.org:25565",old==null?"":old.address,260);
-        var version=Field("原版游戏版本   ·   留空跟随最新正式版",old==null?"":old.version,15);
-        var source=Field("服主清单（可选）  ·  HTTPS 直链或本机 .json / .mrpack",old==null?"":old.source,1024);
+        DialogStart(old==null?"添加服务器":"编辑服务器","无端口的域名将原样交给 Java 版解析。选用后可查看整合包，再决定是否同步。");
+        bool bundled=old!=null&&old==prefs.bundled;
+        var name=Field("服务器名称",old==null?import==null?"":"导入的整合包":old.name,36);
+        string icon=old==null?null:old.iconPng;
+        AddIconPicker(icon,(value)=>icon=value);
+        var address=Field("服址   ·   有整合包清单时可留空，稍后再填",old==null?"":old.address,260);
+        var version=bundled?new TextBox():Field("原版游戏版本   ·   留空跟随最新正式版",old==null?"":old.version,15);
+        var source=bundled?new TextBox{Text=BuiltIn.Station}:Field("服主清单（可选）  ·  HTTPS 直链或本机 .json / .mrpack",old==null?import??"":old.source,1024);
         Action sync=()=>version.IsEnabled=String.IsNullOrWhiteSpace(source.Text);
         source.TextChanged+=(s,e)=>sync();sync();
         var files=new DockPanel();
@@ -159,31 +154,41 @@ sealed partial class MainWindow {
             if(pick.ShowDialog(this)==true)source.Text=pick.FileName;
         });
         DockPanel.SetDock(browse,Dock.Right);Add(files,browse);
-        var sample=System.IO.Path.Combine(Base,@"client\client-v2.json");
-        if(File.Exists(sample)){
-            var example=ActionButton("随包示例",()=>{source.Text=sample;});
-            example.Margin=new Thickness(0,0,8,0);DockPanel.SetDock(example,Dock.Right);Add(files,example);
-        }
-        var hint=Copy("选用不会自动安装。示例仅供查看，实际以服主发布为准。",13,"#C1D0E9");
+        browse.Visibility=bundled?Visibility.Collapsed:Visibility.Visible;
+        var hint=Copy(bundled?"本群更新使用固定签名渠道。":old==null?"先保存，再预览整合包。":"更换清单来源会重新核对，个人文件保留。",13,"#C1D0E9");
         hint.VerticalAlignment=VerticalAlignment.Center;Add(files,hint);Add(Dialog,files);
         var buttons=new List<Button>();
-        if(old!=null)buttons.Add(ActionButton("移除",()=>RemoveServer(old)));
+        if(old!=null&&!bundled)buttons.Add(ActionButton("移除",()=>RemoveServer(old)));
         buttons.Add(ActionButton("取消",Dismiss));
         buttons.Add(ActionButton(old==null?"保存并选用":"保存",()=>{
             string src=source.Text.Trim(),host=address.Text.Trim(),ver=src==""?version.Text.Trim():"";
             var item=new ServerEntry{id=old==null?Guid.NewGuid().ToString("N"):old.id,name=name.Text.Trim(),address=host,source=src,version=ver};
             if(!ValidServer(item)){
                 hint.Foreground=Ink("#FFCA91");
-                hint.Text=item.name==""?"请填写服务器名称。":host==""||!AddressOk(host)?"请核对域名、IP 地址和端口。":
+                hint.Text=item.name==""?"请填写服务器名称。":host==""&&src==""?"请至少填写服址或选择一份清单。":!AddressOk(host)?"请核对域名、IP 地址和端口。":
                     !ValidSource(src)?"请选择本机清单或不带参数的 HTTPS 清单链接。":"请检查名称及正式版本号，如 26.4.1。";return;
+            }
+            item.iconPng=icon;
+            if(bundled){
+                var change=old.Copy();change.name=item.name;change.iconPng=icon;change.address=host;
+                if(old.address!=host){change.offlineProof=null;change.status=null;change.syncReceipt=null;}
+                string before=prefs.stationAddress;prefs.stationAddress=host;prefs.bundled=change;
+                try{SavePreferences();}catch{prefs.stationAddress=before;prefs.bundled=old;Notice("未保存","请检查本机账户目录。");return;}
+                Dismiss();Navigate(3);return;
             }
             var next=prefs.servers.ToList();
             if(old==null)next.Add(item);
             else{
                 if(old.address==host&&old.source==src&&old.version==ver){item=old.Copy();item.name=name.Text.Trim();if(refreshing)item.status=null;}
-                next[next.IndexOf(old)]=item;
+                else {
+                    // Keep only selection intent for this local server ID. Do not carry trust
+                    // or installed-state markers across edits, even for a port-only change.
+                    item.knownMods=old.knownMods;item.selectedMods=old.selectedMods;
+                    item.personal=(old.personal??new PersonalChoice[0]).Select(x=>{var y=x.Copy();y.active=false;return y;}).ToArray();
+                }
+                item.iconPng=icon;next[next.IndexOf(old)]=item;
             }
-            SaveList(next,old==null?item.id:prefs.selected,old==null);
+            SaveList(next,item.id,true);
         },true));
         DialogActions(buttons.ToArray());name.Focus();
     }

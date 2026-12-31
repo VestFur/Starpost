@@ -1,0 +1,496 @@
+{
+  "schema": 4,
+  "name": "群星驿站 · 多人生存",
+  "release": "r2-all",
+  "minecraft": "26.4.1",
+  "fabric": "0.20.1",
+  "mods": [
+    {
+      "id": "fabric-api",
+      "version": "0.170.1+26.4.1",
+      "file": "fabric-api-0.170.1+26.4.1.jar",
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/PBs6hru1/fabric-api-0.170.1%2B26.4.1.jar",
+      "size": 1846734,
+      "sha1": "d78a69488620b6a8b3cd890c750adc2ebd03b312",
+      "sha256": "f12968c58ba86ada3840f3cab59db7e695974498b7aa85f7b8c759201a1f977b",
+      "sha512": "376b56e67cd1fba6d07580b5fe905e7a8ae9b624aa19ea5014cee05e077c72153f50a03b6c23dc8f3f28069c86418260149201a787eb21a7aed4c07852d0f5f4",
+      "name": "Fabric API",
+      "category": "运行前置",
+      "side": "both",
+      "requires": [],
+      "conflicts": []
+    },
+    {
+      "id": "ferritecore",
+      "version": "9.0.0",
+      "file": "ferritecore-9.0.0-fabric.jar",
+      "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/d5ddUdiB/ferritecore-9.0.0-fabric.jar",
+      "size": 72677,
+      "sha1": "eac76ff0f3753422c61b2c44487d0d195d88d4bc",
+      "sha256": "213966c72ed967acc7392beb28a866fba301ff56b9976c2e7801c2db7de6bf22",
+      "sha512": "d81fa97e11784c19d42f89c2f433831d007603dd7193cee45fa177e4a6a9c52b384b198586e04a0f7f63cd996fed713322578bde9a8db57e1188854ae5cbe584",
+      "name": "内存优化 · FerriteCore",
+      "category": "性能",
+      "side": "recommended",
+      "requires": [],
+      "conflicts": []
+    },
+    {
+      "id": "immediatelyfast",
+      "version": "1.18.1+26.4.1",
+      "file": "ImmediatelyFast-Fabric-1.18.1+26.4.1.jar",
+      "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/kzVmBemv/ImmediatelyFast-Fabric-1.18.1%2B26.4.1.jar",
+      "size": 105395,
+      "sha1": "662ecca6a95afd7de683572729116885022c63e9",
+      "sha256": "02bd8507f83750eb497d76b90ae0f2b50b0c2e31dc22b2e86fea5c6aea5070d9",
+      "sha512": "8de058548547338b3a6f5ca79c2c7bb342df4397d370ec54208c9a43847200ba41bef22cba91cc1fbfc0f26b66ca201c3822442da1c6535a8bb13b5f8c978b6c",
+      "name": "渲染优化 · ImmediatelyFast",
+      "category": "性能",
+      "side": "recommended",
+      "requires": [],
+      "conflicts": []
+    },
+    {
+      "id": "sodium",
+      "version": "0.9.4+mc26.4",
+      "file": "sodium-fabric-0.9.4+mc26.4.jar",
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/Q5eO2uNw/sodium-fabric-0.9.4%2Bmc26.4.jar",
+      "size": 2228088,
+      "sha1": "db5d21e783f2cf8d8beaaca2e4e41acf39368463",
+      "sha256": "bc0ba7ee823b83b141064d7cc6a6c4ad1c364675ca9004d0bfa39dcb3e1004ce",
+      "sha512": "e4dea8840af5397584f0b665b6acc551ce0170e41f47428b11f18755269203c7ab3133d89e171ea28af14dfdad279e328252246e7d1d137315e258df6cb3f391",
+      "name": "钠 · Sodium",
+      "category": "性能",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "jade",
+      "version": "26.4.3+fabric",
+      "file": "Jade-mc26.4-Fabric-26.4.3.jar",
+      "url": "https://cdn.modrinth.com/data/nvQzSEkH/versions/cyoM09gp/Jade-mc26.4-Fabric-26.4.3.jar",
+      "size": 1117821,
+      "sha1": "e3453aad242374810806e2c28e4a6930ae3484e6",
+      "sha256": "866bc74aee52ea897a20a07a0579d71ad1a98f11fd53ea714b9dfb765d8c29cc",
+      "sha512": "19d926399b032eaf48128f0ab16361465d4c7b8374dabd1a3beeaed115c684b9b5580f0f31cc7777a96039ebafdc8d1c183c9560223317b60a3fc439b4b44d5e",
+      "name": "玉 · 方块与实体信息",
+      "category": "信息",
+      "side": "recommended",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "appleskin",
+      "version": "3.0.10+mc26.4",
+      "file": "appleskin-fabric-mc26.4-3.0.10.jar",
+      "url": "https://cdn.modrinth.com/data/EsAfCjCV/versions/isur8gjV/appleskin-fabric-mc26.4-3.0.10.jar",
+      "size": 180431,
+      "sha1": "0f3e7702a2300d5e1a62b1d7af318fe6f3c32a06",
+      "sha256": "373ad15b9a21b6961f637c825139f9e50b2726088b07f75b8a33450dcdfc737c",
+      "sha512": "385a0142faf58f37a8c821ce3166a524ec21e6b86fc59cda02a142cab9b7f54206dddc59082f9524329727d56f5374f7b2c96eedd14099e642b525a53cec8212",
+      "name": "苹果皮 · 饥饿与饱和度",
+      "category": "信息",
+      "side": "recommended",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "xaerominimap",
+      "version": "26.6.8",
+      "file": "xaerominimap-fabric-26.4.1-26.6.8.jar",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/FIBAGeKL/xaerominimap-fabric-26.4.1-26.6.8.jar",
+      "size": 2214600,
+      "sha1": "e3568a6157edaac287db26b694e92050c9c767af",
+      "sha256": "0117fdd9b521be5f211311518110b80cf1b64e86f43f3c9fc536d07f4bc5f253",
+      "sha512": "d61f846575868bae883afd2b16d12843b18e6c345381558a3263448c48c7a8897b3195db582728cbee011e28400d6a2811dd80a588fa689e2d617e9fe777290a",
+      "name": "Xaero 的小地图",
+      "category": "探索",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "xaeroworldmap",
+      "version": "1.47.10",
+      "file": "xaeroworldmap-fabric-26.4.1-1.47.10.jar",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/rIENEbvR/xaeroworldmap-fabric-26.4.1-1.47.10.jar",
+      "size": 1479779,
+      "sha1": "b7e82ee1a16c94bdbae5759963ca355f3ab422e4",
+      "sha256": "4f54d53690656e5e6e682ceea728e8b7e6223e0c0add45933d22c5a2caed35f4",
+      "sha512": "f04744f5460e329eca4597fb1f5a6f17bba540c1309a9310c18a6212fdf99208a014d3f1dc84430a91fcaca1d5ff93ccc7cb9570e100acb6e1306ea3652404f9",
+      "name": "Xaero 的世界地图",
+      "category": "探索",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "distanthorizons",
+      "version": "3.5.0",
+      "file": "DistantHorizons-3.5.0-26.4.1-fabric-neoforge.jar",
+      "url": "https://cdn.modrinth.com/data/uCdwusMi/versions/uKIztHql/DistantHorizons-3.5.0-26.4.1-fabric-neoforge.jar",
+      "size": 29832332,
+      "sha1": "0a19a29760b2bef21fb5eeab5a3b69f6692e2ef9",
+      "sha256": "7f98ac7963168223fc58bb4cc70eab54f6eb66a0e36380690d73073fefaf34bf",
+      "sha512": "fe151143d55f54774a913a6cbd767de0c15cf520a4f2204041c68f856cd2a147fe65a4e9155f1b56865811eba1ef0707b6883ae89a8550076e77ef38de865586",
+      "name": "远景 · Distant Horizons",
+      "category": "画面",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "kaleidoscope_cookery",
+      "version": "1.8.0.2-fabric+mc26.4.1",
+      "file": "kaleidoscope_cookery-1.8.0.2-fabric+mc26.4.1.jar",
+      "url": "https://cdn.modrinth.com/data/Ct11Kuii/versions/iUTTz0w7/kaleidoscope_cookery-1.8.0.2-fabric%2Bmc26.4.1.jar",
+      "size": 5744249,
+      "sha1": "820d173246b20871b282c3e26cd7bbd16fc9271f",
+      "sha256": "75305374443bdf4cf2d53b17c3a7494ffaa15f5952abcbb7e65b55ddd8adf561",
+      "sha512": "b18c59082ca933ef225b29f4e15743e793701105a42b67386d46f1b66818021d1c93664fe5a18847a591350d0d96be664341078ffbeb1070679558f0c97a7abd",
+      "name": "森罗厨房",
+      "category": "生存内容",
+      "side": "both",
+      "requires": [
+        "fabric-api",
+        "forgeconfigapiport"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "forgeconfigapiport",
+      "version": "26.4.4",
+      "file": "forgeconfigapiport-v26.4.4-mc26.4.x+fabric.jar",
+      "url": "https://cdn.modrinth.com/data/ohNO6lps/versions/m3XFVcWH/forgeconfigapiport-v26.4.4-mc26.4.x%2Bfabric.jar",
+      "size": 608186,
+      "sha1": "f69c01b13ce4cdc1d128e1fbbeaa21cf86ea5bf3",
+      "sha256": "0d950f9ca207ce2f7c06100aa728b3229d481950aa6ef94c6fbd9fbfebaefa8f",
+      "sha512": "3c64776b1caa38a82c56cc45005419c2b4583f6c3b40dc9d556719b98c68cdead0fe67797f279fccb87bb0a8fe4570ab06266e11459af705b57504559d5087fe",
+      "name": "Forge 配置兼容库",
+      "category": "运行前置",
+      "side": "both",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "yes_steve_model",
+      "version": "2.6.6.6",
+      "file": "openysm-fabric-26.4-2.jar",
+      "url": "https://github.com/hongshaoluobotou/ModernYSM/releases/download/2.6.6.6-6/openysm-fabric-26.4-2.jar",
+      "size": 25386917,
+      "sha1": "450fe624ed126f02a5c7570359729c48a3a9eb0a",
+      "sha256": "240eb9dd0dd6387217dc63be8af103c13e5d00c45535a963b405c412b04c9884",
+      "sha512": "9cc74ea59363b1657ea625a1fecffd8ac2299811a7e40723f1db6296b44f8dfd30cf8ed92df8b9dfebe1735fc1e5d71864d93b683c8bf11585c2c95a20a86cdd",
+      "name": "自定义外观 · ModernYSM",
+      "category": "角色外观",
+      "side": "recommended",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "touhou_little_maid",
+      "version": "2.0.0-fabric+mc26.4-26.4.1",
+      "file": "touhoulittlemaid-2.0.0-fabric+mc26.4-26.4.1-snapshot.jar",
+      "url": "https://github.com/hongshaoluobotou/TouhouLittleMaid/releases/download/snapshot-2026-12-23-13-36-21/touhoulittlemaid-2.0.0-fabric%2Bmc26.4-26.4.1-snapshot.jar",
+      "size": 27729217,
+      "sha1": "b4424b8a292da251952416273114d7a74d36c99b",
+      "sha256": "c0aed3ee91dff4ccaa00ebd851f818ae263e7bb299dd180a5a3ac950210c583c",
+      "sha512": "e7c9ab091a09d75391211edfe7539e647d7af02d7cc5306ecbac4d8f7be26059ce47b8241ca25267c21c2d1dda6c546149754441f99bb7a37336e84af8bbeda5",
+      "name": "车万女仆 · 社区适配",
+      "category": "生存内容",
+      "side": "both",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": [],
+      "provides": [
+        "cloth-config"
+      ],
+      "providedProjects": {
+        "9s6osm5g": "cloth-config"
+      }
+    },
+    {
+      "id": "iris",
+      "version": "1.12.5+mc26.4.1",
+      "file": "iris-fabric-1.12.5+mc26.4.1.jar",
+      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/nBF8yX1c/iris-fabric-1.12.5%2Bmc26.4.1.jar",
+      "size": 3358877,
+      "sha1": "add77f9aecc9426eb8ed566d90115a2b88c672fa",
+      "sha256": "86b1bc1c18d1ea41d2a752a35ec1f1b4bf2fc0f5c957fda5895ba1fcc247f51d",
+      "sha512": "3b5e22f800751527dc4aec523b63cee8f227de561f191b639a82fc82439a53e3a6bfc3be9388c811511076c61744489e3c9d273c5c954f4ee3c70c81d5c0e0a2",
+      "name": "Iris 光影支持",
+      "category": "画面",
+      "side": "optional",
+      "requires": [
+        "sodium"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "fallingleaves",
+      "version": "2.0.10",
+      "file": "fallingleaves-2.0.10+26.4.jar",
+      "url": "https://cdn.modrinth.com/data/WhbRG4iK/versions/afeXnU8G/fallingleaves-2.0.10%2B26.4.jar",
+      "size": 182083,
+      "sha1": "b99ab111293628cc5fe3b0c9ce09738788ef520b",
+      "sha256": "d2a727d33de7e9c9fcb3cdecff607bbf5d14a50c60625960d26edc7df5349de2",
+      "sha512": "f1d794c6f133c92ea0e222ec0f45cba5e0026a2a181888668e07c984f364653eae8fd65364874a7569a07c5b4a04e8f94201d627da26c88a0adaa8f74dd1067a",
+      "name": "风吹落叶",
+      "category": "画面",
+      "side": "optional",
+      "requires": [
+        "fabric-api",
+        "touhou_little_maid"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "litematica",
+      "version": "0.30.3",
+      "file": "litematica-fabric-26.4.1-0.30.3.jar",
+      "url": "https://cdn.modrinth.com/data/bEpr0Arc/versions/grGye6UL/litematica-fabric-26.4.1-0.30.3.jar",
+      "size": 2085418,
+      "sha1": "691ff5bdf22b15f96f487b057717a28c902f7865",
+      "sha256": "95b4529a52ac8351db9e6285946f327659485ca67290d317b236dbf6312248df",
+      "sha512": "4190c15a45722ecc7236a443377233606513133843ebffff769d1f8b8a7bb5162d12af351281320567bbcffdc487666b4a9c9916fd29467ef6c67c50d2a74a4d",
+      "name": "投影 · Litematica",
+      "category": "建造",
+      "side": "optional",
+      "requires": [
+        "malilib"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "malilib",
+      "version": "0.31.2",
+      "file": "malilib-fabric-26.4.1-0.31.2.jar",
+      "url": "https://cdn.modrinth.com/data/GcWjdA9I/versions/2j9AnLrn/malilib-fabric-26.4.1-0.31.2.jar",
+      "size": 2183651,
+      "sha1": "9b7f70efb7361051d6efa1323b54b1655d72740d",
+      "sha256": "c728223d4cc263fab3a2f4995eed14660090be27ba3410f2006f2f96178305a8",
+      "sha512": "94df48c52d254fb27b3b2ac66c001f95ca9bd9c7ff192d4c094607e6a6232c7a757bb45371beddce7f517d4c9d914901d3cc96096f29de8c918c055fd33f8f91",
+      "name": "投影前置 · MaLiLib",
+      "category": "依赖",
+      "side": "dependency",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "betterbiomeblend",
+      "version": "1.4.2",
+      "file": "betterbiomeblend-fabric-26.4-1.4.2.jar",
+      "url": "https://cdn.modrinth.com/data/Rs6c7WyL/versions/hOVjk2lk/betterbiomeblend-fabric-26.4-1.4.2.jar",
+      "size": 236013,
+      "sha1": "7bfed9410c850f2043452553a11a6eb12ec3a5c6",
+      "sha256": "223af912977a7cf4bdcc5ad91ab3db75188c7c9288a1864892eaeec5d38fcd99",
+      "sha512": "edce3e1305458f5263d9bd75c9e7b10363fe002854617c0e8158131da5bbe1c1811fc1b20ecdde133059a0347f5a6c0fd922d3b88663639024a91ae0c33d80a0",
+      "name": "更自然的群系过渡",
+      "category": "画面",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "jei",
+      "version": "32.5.0.18",
+      "file": "jei-26.4.1-fabric-32.5.0.18.jar",
+      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/91ezNmj9/jei-26.4.1-fabric-32.5.0.18.jar",
+      "size": 7172571,
+      "sha1": "6da521c94356960b30965c69e692f2c0f5f72b44",
+      "sha256": "14f274c59977b786a181492bb1206604e45d1ad00cabfbafd982d0b859594f66",
+      "sha512": "1809a439b8958c1a2c0d47a4804c2e36e8942bc59bf38780b9ed7709b92aea72e3542d6d29e824dd5f9e62f3b927f5d778d306ee71cad77cd8cefc31604ce6fc",
+      "name": "物品与配方 · JEI 测试版",
+      "category": "信息",
+      "side": "optional",
+      "requires": [
+        "fabric-api",
+        "mezz_config"
+      ],
+      "conflicts": [
+        "mezz_config_gui"
+      ],
+      "breaks": {
+        "mezz_config_gui": [
+          "<0.6.6",
+          ">=0.7"
+        ]
+      }
+    },
+    {
+      "id": "mezz_config",
+      "version": "0.7.6",
+      "file": "mezz_config-26.4.1-fabric-0.7.6.jar",
+      "url": "https://cdn.modrinth.com/data/7tEfOcA7/versions/KqcEYBc0/mezz_config-26.4.1-fabric-0.7.6.jar",
+      "size": 390538,
+      "sha1": "1f4b22af9b9eb7403b2432ea09d76c9c476aeecd",
+      "sha256": "6b3c11ea83df96c6bcceca4e5cf08e4e57da77d1a1759c55f772fd5208b15243",
+      "sha512": "9d6cb5097bddbc1c3e42ffd252fdffb27a0e7ecbfac5dca84c8be9cc606eed937ed6ceafef8af27db702afc8b0384c0ba91a22b34a3db59af89589f3e2874fa1",
+      "name": "JEI 前置 · MezzConfig 测试版",
+      "category": "依赖",
+      "side": "dependency",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "lootr",
+      "version": "1.26.43.126",
+      "file": "lootr-fabric-26.4-1.26.43.126.jar",
+      "url": "https://cdn.modrinth.com/data/EltpO5cN/versions/rl0d9B7P/lootr-fabric-26.4-1.26.43.126.jar",
+      "size": 1566128,
+      "sha1": "fba20d1e62d8bca906ade66395f3a2d6d19ddb98",
+      "sha256": "03a67bf385acf10dc33b1c15341bf5452d9549307663e18219a00c1d18993130",
+      "sha512": "6e25c6ba0f659a8f536edb0f0435b092c30a38ae6a8053addf441d11d453ec352c0bc5df46edf9fc9976d783a4cab1e1d916e9981acdd22bdba1ff733f13cedd",
+      "name": "独立宝箱 · Lootr",
+      "category": "生存内容",
+      "side": "both",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": [],
+      "provides": [
+        "resourcefulconfig"
+      ]
+    },
+    {
+      "id": "balm",
+      "version": "26.4.0.3",
+      "file": "balm-fabric-26.4-26.4.0.3.jar",
+      "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/B4Tv0yfy/balm-fabric-26.4-26.4.0.3.jar",
+      "size": 1255057,
+      "sha1": "678db7debd6b8c0c0a035ab78613bd098170dd12",
+      "sha256": "ba9ce9d3a55805b57f027ada8f2e9366e7ccc98358e4e90e89edec1705dc9e75",
+      "sha512": "1602d61dfe2183e63b9d9221af0d3a52e9999d9883f1271aa12251b824ade496277cdbb90c30ee189552db657f0eb980d71c3d9248800286cab6f7ef65f19aff",
+      "name": "Balm",
+      "category": "运行前置",
+      "side": "both",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": [],
+      "provides": [
+        "kuma_api"
+      ]
+    },
+    {
+      "id": "waystones",
+      "version": "26.4.0.1",
+      "file": "waystones-fabric-26.4-26.4.0.1.jar",
+      "url": "https://cdn.modrinth.com/data/LOpKHB2A/versions/FZJWE5Zn/waystones-fabric-26.4-26.4.0.1.jar",
+      "size": 1402721,
+      "sha1": "0cb3c034542d6956178a5dfe9bc516b85ea4e995",
+      "sha256": "73e2bc1f67b1310cd296c4c7cfc04707297dc283c6f55b54a8804e7b8465086c",
+      "sha512": "cd6d7e4456c5114477734e06c7e3ff0c5d640923295b5f94dfc7f5990cd0cd8fa77173b708feef1dfd1cc9f28ab49233f1618a9c310204b4cd354128e8401f70",
+      "name": "传送石碑",
+      "category": "探索",
+      "side": "both",
+      "requires": [
+        "balm",
+        "fabric-api"
+      ],
+      "conflicts": [],
+      "provides": [
+        "shogi_api"
+      ]
+    },
+    {
+      "id": "presencefootsteps",
+      "file": "PresenceFootsteps-1.15.0+26.4.jar",
+      "url": "https://cdn.modrinth.com/data/rcTfTZr3/versions/aJZyhTdm/PresenceFootsteps-1.15.0%2B26.4.jar",
+      "size": 5774723,
+      "sha256": "a8bc0670095dd959a0084f6df0bf90d60ecaea4084cfa21901d06d3119af37ed",
+      "sha512": "0598b4414c49ae6046faec03b9ba1cc8f5519cf596a910d824359580c73c1298e2f4d54e0a8136524d5346c08ec197381a8194e9cb4df557ed694d41776e057c",
+      "sha1": "4671c3d2c065e19656589eb46beb38798116e322",
+      "version": "1.15.0+26.4",
+      "name": "沉浸脚步声",
+      "category": "音效",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "brightslider",
+      "file": "brightslider-26.4.1-1.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/lRS35Kaj/versions/8I9Tnlvx/brightslider-26.4.1-1.0.0.jar",
+      "size": 6101,
+      "sha256": "43ee5ed359288f7157cfefb0213780ec2d9ff154eb8117ceed9d6ef234548609",
+      "sha1": "d173ff311d8933289a832e53b7e7fcfc5caa2926",
+      "sha512": "1e2fd347eff0a5ee4b30a610f5198e8d3b8952582743d98383e403e71db54fd8ca566848dea71f1d2e44f83b5c96e87f1ccf2c9022b99db94281bf7bc42cac2e",
+      "version": "1.0.0",
+      "name": "亮度滑块 · 按服规使用",
+      "category": "画面",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "notenoughanimations",
+      "file": "notenoughanimations-fabric-1.12.8-mc26.4.jar",
+      "url": "https://cdn.modrinth.com/data/MPCX6s5C/versions/I7yBq24r/notenoughanimations-fabric-1.12.8-mc26.4.jar",
+      "size": 1869542,
+      "sha256": "4332d9e658a5c3af8d3bfa2561d85f2583aae5ce303f96b8a71af7e861de2066",
+      "sha1": "56c1ab56f8835485260f2650e46695a6dbcdcffd",
+      "sha512": "d264a7bbf0083f2f2d4dbc9c44fd36682797574eb63bae874d326ca9d515ddc8d53ce7a050b3a26f71552908d14316a14e80b2e293d25234f147c236e308d19c",
+      "version": "1.12.8",
+      "name": "更多玩家动作",
+      "category": "动作",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": [
+        "tlskincape"
+      ],
+      "breaks": {
+        "tlskincape": [
+          "*"
+        ]
+      }
+    },
+    {
+      "id": "particlerain",
+      "file": "particlerain-4.0.5+26.4-fabric.jar",
+      "url": "https://cdn.modrinth.com/data/nrikgvxm/versions/No8SC7HR/particlerain-4.0.5%2B26.4-fabric.jar",
+      "size": 631806,
+      "sha256": "763d63cfdc86bbaf5f8f171cb61e216b2c5aef90f225bd3611d3523f29987a31",
+      "sha512": "9558072ff8458467fcfbb61bb4b8ca26a1665ff3a93a56c9c45f09fe9e55a7acfa35a9bd1f45bf0480618fb07767d5f62b72005aa9fe65409c14e90e1b92f8c0",
+      "sha1": "eb6bd4fe3d46e363bd0d8f19d7e5c3db94c81460",
+      "version": "4.0.5",
+      "name": "粒子雨雪",
+      "category": "天气",
+      "side": "optional",
+      "requires": [
+        "fabric-api"
+      ],
+      "conflicts": []
+    }
+  ]
+}

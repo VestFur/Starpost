@@ -13,7 +13,7 @@ sealed partial class MainWindow {
 #if REVIEW
     static readonly string TravelHome=System.IO.Path.Combine(Base,"Sample-"+Guid.NewGuid().ToString("N"));
 #else
-    static readonly string TravelHome=Home;
+    static string TravelHome{get{return Home;}}
 #endif
     static void Right(DockPanel panel,Button button){
         button.Margin=new Thickness(10,0,0,0);
@@ -27,8 +27,8 @@ sealed partial class MainWindow {
             Background=new LinearGradientBrush(Ink("#F209162F").Color,Ink("#30112644").Color,0)};
         band.Child=shade;Add(Body,band);
         var head=new DockPanel();shade.Child=head;
-        var help=ActionButton("联机指南",()=>{showGuide=true;Navigate(1);});
-        help.Background=Ink("#DC122542");Right(head,help);
+        var help=ActionButton("使用说明",()=>{showGuide=true;Navigate(1);});
+        help.Background=Ink("#DC122542");Right(head,help);Right(head,ActionButton("在线社区",Social));
         var title=new StackPanel();
         Add(title,Copy("群星足迹",31,"#FFFAED",true));
         Add(title,Copy("旅行手札   ·   只存本机，不会上传",14,"#DAE7FF"));
@@ -37,7 +37,7 @@ sealed partial class MainWindow {
         TravelBook book;
         try{book=new TravelBook(TravelHome);}
         catch{
-            Row("未能打开手札","原文件已保留。请确认使用原来的 Windows 用户，检查文件是否完好。",
+            Row("未能打开手札","原文件已保留。请确认使用原来的 Windows 账户，并检查文件是否完好。",
                 ActionButton("重试",()=>Navigate(1)));
             return;
         }
@@ -58,9 +58,9 @@ sealed partial class MainWindow {
         if(notes.Length==0){
             var empty=new StackPanel{Margin=new Thickness(0,38,0,38),HorizontalAlignment=HorizontalAlignment.Center};
             var star=Copy("✦",32,"#FFCE79");star.HorizontalAlignment=HorizontalAlignment.Center;Add(empty,star);
-            var ask=Copy("第一站，想记住哪里？",20,"#FAF7F0",true);
+        var ask=Copy("从第一处地点开始记录。",20,"#FAF7F0",true);
             ask.HorizontalAlignment=HorizontalAlignment.Center;Add(empty,ask);
-            var hint=Copy("点「记一笔」写下地名，也可以留一句话或一组坐标。",14,"#B4C9E5");
+        var hint=Copy("使用「记一笔」记录地名、备注或坐标。",14,"#B4C9E5");
             hint.Margin=new Thickness(0,8,0,0);Add(empty,hint);Add(Body,empty);return;
         }
         int pages=(notes.Length+PageSize-1)/PageSize;

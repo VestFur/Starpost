@@ -1,5 +1,9 @@
 dist/
+portable/
 Preview/
+Tests/Preview/
+Tests/Visual/
+Tests/Check340.txt
 Assets/
 release.json
 *.exe
@@ -8,9 +12,13 @@ release.json
 *.jfr
 *.pfx
 *.key
+*.p12
+*.cer
 *.dat
 *.log
 .env
 .vs/
 bin/
 obj/
+__pycache__/
+*.pyc

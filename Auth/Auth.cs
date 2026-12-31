@@ -15,6 +15,9 @@ using Obj = System.Collections.Generic.Dictionary<string, object>;
 namespace Starpost {
     public sealed class GameAccount {
         public string Name, Uuid, AccessToken, Xuid, ClientId;
+        internal DateTime ValidUntil;
+        internal bool Current {get{return ValidUntil>DateTime.UtcNow.AddSeconds(20)&&
+            !string.IsNullOrEmpty(AppRegistration.Id)&&ClientId==AppRegistration.Id;}}
     }
 
     public static class Auth {
@@ -25,13 +28,14 @@ namespace Starpost {
         const string Mc="https://api.minecraftservices.com/";
         const int Limit=1048576;
         sealed class Failure:Exception { public Failure(string display):base(display) {} }
+        internal sealed class LoginError:InvalidOperationException {internal LoginError(string text):base(text){}}
         static Failure Fail(string msg){return new Failure(msg);}
         static T Guard<T>(Func<T> operation) {
             try { return operation(); }
             catch(OperationCanceledException){throw new OperationCanceledException("登录已取消。");}
-            catch(Failure e){throw new InvalidOperationException(e.Message);}
-            catch(WebException){throw new InvalidOperationException("登录服务暂时无法连接，请检查网络和系统时间。");}
-            catch(Exception){throw new InvalidOperationException("登录未完成。请检查网络、本地存储和账号授权。");}
+            catch(Failure e){throw new LoginError(e.Message);}
+            catch(WebException){throw new LoginError("登录服务暂时无法连接，请检查网络和系统时间。");}
+            catch(Exception){throw new LoginError("登录未完成。请检查网络、本地存储和账号授权。");}
         }
         static JavaScriptSerializer Json() {return new JavaScriptSerializer{MaxJsonLength=Limit,RecursionLimit=32};}
         static string Field(Obj d,string key) {
@@ -54,7 +58,7 @@ namespace Starpost {
         }
         static string App(string input) {
             Guid id;
-            if(!Guid.TryParseExact(input??"","D",out id) || id==Guid.Empty)
+            if(!Guid.TryParseExact(input??"","D",out id) || id==Guid.Empty || input!=AppRegistration.Id)
                 throw Fail("发行者尚未配置已获批的应用 ID。");
             return id.ToString("D");
         }
@@ -68,18 +72,6 @@ namespace Starpost {
             public Response(int code,Obj data) {Code=code;Data=data??new Obj();}
         }
 
-#if STARPOST_AUTH_TESTS
-        // Test builds cannot reach the network. This block is absent in production.
-        internal static Func<string,string,string,Tuple<int,string>> Mock;
-        internal static long Clock;
-        static Response Request(string url,string body,string bearer,CancellationToken ct) {
-            ct.ThrowIfCancellationRequested();
-            var reply=Mock(url,body,bearer);
-            return new Response(reply.Item1,Json().DeserializeObject(reply.Item2) as Obj);
-        }
-        static long Seconds() {return Clock;}
-        static void Wait(int seconds,CancellationToken ct) {ct.ThrowIfCancellationRequested();Clock+=seconds;}
-#else
         static long Seconds() {return Stopwatch.GetTimestamp()/Stopwatch.Frequency;}
         static void Wait(int seconds,CancellationToken ct) {
             if(ct.WaitHandle.WaitOne(seconds*1000)) ct.ThrowIfCancellationRequested();
@@ -130,7 +122,6 @@ namespace Starpost {
                 } finally {ct.ThrowIfCancellationRequested();}
             }
         }
-#endif
         static Obj Accept(Response reply,string phase) {
             if(reply.Code==200 && Field(reply.Data,"error")=="")return reply.Data;
             if(reply.Code==429)throw Fail("登录请求过多，请稍后再试。");
@@ -157,7 +148,7 @@ namespace Starpost {
             throw Fail(phase+"请求失败，请稍后重试。");
         }
 
-        static Obj Device(string id,Action<string,string> show,CancellationToken ct) {
+        static Obj Device(string id,Action<string,string,int> show,CancellationToken ct) {
             long start=Seconds();
             var d=Accept(Request(Microsoft+"devicecode",Form("client_id",id,"scope",Scope),null,ct),"微软设备码");
             int life=Number(d,"expires_in",0), interval=Number(d,"interval",5);
@@ -168,7 +159,7 @@ namespace Starpost {
             if(!Matches(page,@"https://(?:(?:www\.)?microsoft\.com/(?:link|devicelogin)|login\.microsoftonline\.com/common/oauth2/deviceauth)/?"))
                 throw Fail("登录地址未经确认，已停止。");
             ct.ThrowIfCancellationRequested();
-            show(page,code);
+            show(page,code,(int)Math.Max(0,start+life-Seconds()));
             while(Seconds()+interval<start+life) {
                 Wait(interval,ct);
                 if(Seconds()>=start+life)break;
@@ -178,7 +169,9 @@ namespace Starpost {
                 if(res.Code==400 && err=="authorization_pending")continue;
                 if(res.Code==400 && err=="slow_down"){interval+=5;continue;}
                 if(Seconds()>=start+life)break;
-                return Accept(res,"微软登录");
+                var accepted=Accept(res,"微软登录");
+                show(null,null,0);
+                return accepted;
             }
             throw Fail("设备码已过期，请重新登录。");
         }
@@ -221,6 +214,7 @@ namespace Starpost {
             var hash=Field(x,"uhs");
             if(!Matches(hash,@"[0-9]{1,24}") || Field(u,"uhs")!=hash)
                 throw Fail("Xbox 身份不一致，登录已停止。");
+            var started=DateTime.UtcNow;
             var login=Post(Mc+"authentication/login_with_xbox",
                 new{identityToken="XBL3.0 x="+hash+";"+Secret(xsts,"Token")},"Minecraft 登录",ct);
             string access=Secret(login,"access_token");
@@ -239,105 +233,149 @@ namespace Starpost {
             string xid=XboxId(x);
             if(xid=="")xid=XboxId(u);
             if(xid=="")xid=TokenHint(access);
-            return new GameAccount{Name=player,Uuid=uuid.ToLowerInvariant(),ClientId=id,AccessToken=access,Xuid=xid};
+            return new GameAccount{Name=player,Uuid=uuid.ToLowerInvariant(),ClientId=id,AccessToken=access,Xuid=xid,
+                ValidUntil=started.AddSeconds(Number(login,"expires_in",0))};
         }
 
-        static string Cache(string root) {
+        static string Cache(string root,string id){
             if(String.IsNullOrWhiteSpace(root)||!Regex.IsMatch(root,@"^[a-zA-Z]:[\\/]"))
                 throw Fail("请使用本机独立数据目录。");
             string dir=Path.Combine(Path.GetFullPath(root),"auth");
-            string path=Path.Combine(dir,"account.dat");
-            foreach(string p in new[]{dir,path})
+            string path=Path.Combine(dir,"java-v2-"+id+".dat");
+            foreach(string p in new[]{root,dir,path})
                 if((Directory.Exists(p)||File.Exists(p)) && (File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)
                     throw Fail("账号存储位置异常，请检查本机数据目录。");
             return path;
         }
-        static IDisposable Lease(string path) {
+        static IDisposable Lease(string path){
             string dir=Path.GetDirectoryName(path);
             Directory.CreateDirectory(dir);
-            try {return new FileStream(Path.Combine(dir,"login.lock"),FileMode.CreateNew,FileAccess.Write,FileShare.None,64,FileOptions.DeleteOnClose);}
+            try{return new FileStream(Path.Combine(dir,"login.lock"),FileMode.CreateNew,FileAccess.Write,FileShare.None,64,FileOptions.DeleteOnClose);}
             catch(IOException){throw Fail("已有账号操作进行中，请先完成或取消。");}
         }
-        static byte[] Entropy(string id){return Encoding.UTF8.GetBytes("Starpost.Auth.v1:"+id);}
-        static Obj Read(string path,string id) {
+        static byte[] Entropy(string id){return Encoding.UTF8.GetBytes("Starpost.Game.v2:"+id);}
+
+        sealed class Vault {
+            public string current {get;set;}
+            public List<Stored> accounts {get;set;}
+            public Vault(){accounts=new List<Stored>();current="";}
+            internal Stored Find(string key){return accounts.Find(a=>a.uuid==key);}
+        }
+        sealed class Stored {
+            public Stored(){}
+            public string uuid {get;set;}
+            public string name {get;set;}
+            public string refresh {get;set;}
+        }
+        static Vault Read(string path,string id){
+            if(!File.Exists(path))return new Vault();
             byte[] plain=null;
             try{
-                if(new FileInfo(path).Length>131072)throw new InvalidDataException();
+                if(new FileInfo(path).Length>Limit+4096)throw new InvalidDataException();
                 plain=ProtectedData.Unprotect(File.ReadAllBytes(path),Entropy(id),DataProtectionScope.CurrentUser);
-                var v=Json().DeserializeObject(Encoding.UTF8.GetString(plain)) as Obj;
-                if(!Matches(Field(v,"uuid"),"[a-f0-9]{32}")||!Matches(Field(v,"name"),"[A-Za-z0-9_]{1,16}"))
-                    throw new InvalidDataException();
-                Secret(v,"refresh");
-                return v;
-            } catch(Exception){throw Fail("保存的授权不可用，请退出后重新登录。");}
+                var vault=Json().Deserialize<Vault>(new UTF8Encoding(false,true).GetString(plain));
+                if(vault==null||vault.accounts==null||vault.accounts.Count>8)throw new InvalidDataException();
+                var seen=new HashSet<string>();
+                foreach(var a in vault.accounts)
+                    if(a==null||!Matches(a.uuid,"[a-f0-9]{32}")||a.uuid==new string('0',32)||!seen.Add(a.uuid)||
+                       !Matches(a.name,"[A-Za-z0-9_]{1,16}")||!Matches(a.refresh,@"[!-~]{1,65536}"))
+                        throw new InvalidDataException();
+                if(vault.current!=""&&!seen.Contains(vault.current))throw new InvalidDataException();
+                return vault;
+            }catch(IOException){throw Fail("游戏账号缓存正忙，请稍后再试。");}
+            catch(UnauthorizedAccessException){throw Fail("无法读取本机游戏账号目录，请检查文件权限。");}
+            catch(Exception){throw Fail("本机游戏账号缓存无法读取。请到游戏账号页清除这份缓存，再重新授权。");}
             finally{if(plain!=null)Array.Clear(plain,0,plain.Length);}
         }
-        static void Save(string path,GameAccount account,string refresh,CancellationToken ct){
-            byte[] raw=Encoding.UTF8.GetBytes(Json().Serialize(new{name=account.Name,uuid=account.Uuid,refresh=refresh}));
+        static void Save(string path,string id,Vault vault,CancellationToken ct){
+            ct.ThrowIfCancellationRequested();
+            if(vault.accounts.Count==0){File.Delete(path);return;}
+            byte[] raw=Encoding.UTF8.GetBytes(Json().Serialize(vault));
             string part=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-            try {
-                byte[] blob=ProtectedData.Protect(raw,Entropy(account.ClientId),DataProtectionScope.CurrentUser);
+            try{
+                if(raw.Length>Limit)throw Fail("本机账号记录过大，未保存本次修改。");
+                byte[] blob=ProtectedData.Protect(raw,Entropy(id),DataProtectionScope.CurrentUser);
                 using(var f=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                    f.Write(blob,0,blob.Length); f.Flush(true);
+                    f.Write(blob,0,blob.Length);f.Flush(true);
                 }
                 ct.ThrowIfCancellationRequested();
                 if(File.Exists(path))File.Replace(part,path,null);else File.Move(part,path);
-            } finally {Array.Clear(raw,0,raw.Length);if(File.Exists(part))File.Delete(part);}
+            }finally{Array.Clear(raw,0,raw.Length);if(File.Exists(part))File.Delete(part);}
+        }
+        static GameAccount Commit(string path,string id,Vault vault,GameAccount account,string refresh,string expected,CancellationToken ct){
+            if(expected!=null&&account.Uuid!=expected)
+                throw Fail("这次微软登录返回了其他游戏档案。未切换账号，请用原账号重新授权，或选择添加账号。");
+            var record=vault.Find(account.Uuid);
+            if(record==null){
+                if(vault.accounts.Count>=8)throw Fail("已保存 8 个账号，请先移除不用的本机记录。");
+                record=new Stored{uuid=account.Uuid};vault.accounts.Add(record);
+            }
+            record.name=account.Name;record.refresh=refresh;vault.current=record.uuid;
+            Save(path,id,vault,ct);
+            return account;
         }
 
-        public static GameAccount SignIn(string root,string clientId,Action<string,string> device,CancellationToken ct) {
+        // Only labels and a local selection key cross the UI boundary. A cached name
+        // or identifier never substitutes for online entitlement and profile checks.
+        internal sealed class Label {
+            internal string Key,Name;
+            internal bool Current;
+        }
+        internal static Label[] Accounts(string root,string clientId){
+            return Guard<Label[]>(delegate {
+                var id=App(clientId);
+                var v=Read(Cache(root,id),id);
+                return v.accounts.ConvertAll(a=>new Label{Key=a.uuid,Name=a.name,Current=a.uuid==v.current}).ToArray();
+            });
+        }
+        internal static GameAccount SignIn(string root,string clientId,string expected,Action<string,string,int> device,CancellationToken ct){
             return Guard<GameAccount>(delegate {
-                string id=App(clientId),path=Cache(root);
-                if(device==null)throw Fail("登录界面尚未准备就绪。");
+                string id=App(clientId),path=Cache(root,id);
                 ct.ThrowIfCancellationRequested();
                 using(Lease(path)){
+                    var v=Read(path,id);
+                    if(expected!=null&&v.Find(expected)==null)throw Fail("这条账号记录已移除。");
                     var msa=Device(id,device,ct);
                     string refresh=Secret(msa,"refresh_token");
                     var account=Authorize(id,msa,ct);
-                    Save(path,account,refresh,ct);
-                    return account;
+                    return Commit(path,id,v,account,refresh,expected,ct);
                 }
             });
         }
-        public static GameAccount Refresh(string root,string clientId,CancellationToken ct) {
+        internal static GameAccount Refresh(string root,string clientId,string key,bool switching,CancellationToken ct){
             return Guard<GameAccount>(delegate {
-                string path=Cache(root);
-                if(!File.Exists(path))return null;
-                string id=App(clientId);
+                string id=App(clientId),path=Cache(root,id);
                 ct.ThrowIfCancellationRequested();
                 using(Lease(path)){
-                    if(!File.Exists(path))return null;
-                    var old=Read(path,id);
-                    string refresh=Secret(old,"refresh");
+                    var v=Read(path,id);
+                    var old=v.Find(key);
+                    if(old==null||(!switching&&v.current!=key))throw Fail("选中的游戏账号已变化。请在游戏账号页重新选择。");
                     var msa=Accept(Request(Microsoft+"token",Form("client_id",id,"scope",Scope,
-                        "grant_type","refresh_token","refresh_token",refresh),null,ct),"微软刷新");
-                    if(msa.ContainsKey("refresh_token"))refresh=Secret(msa,"refresh_token");
+                        "grant_type","refresh_token","refresh_token",old.refresh),null,ct),"微软刷新");
+                    string next=msa.ContainsKey("refresh_token")?Secret(msa,"refresh_token"):old.refresh;
                     var account=Authorize(id,msa,ct);
-                    if(account.Uuid!=Field(old,"uuid"))throw Fail("游戏档案已改变，请退出后重新登录。");
-                    Save(path,account,refresh,ct);
-                    return account;
+                    return Commit(path,id,v,account,next,key,ct);
                 }
             });
         }
-        public static string SavedName(string root,string clientId) {
-            try{string path=Cache(root);return File.Exists(path)?Field(Read(path,App(clientId)),"name"):"";}
-            catch(Exception){return "";}
-        }
-        public static void SignOut(string root) {
-            Guard<bool>(delegate{
-                string path=Cache(root);
-                if(Directory.Exists(Path.GetDirectoryName(path))){
-                    using(Lease(path)){
-                        File.Delete(path);
-                        foreach(string f in Directory.GetFiles(Path.GetDirectoryName(path),"account.dat.*.tmp")){
-                            if(Matches(Path.GetFileName(f),@"account\.dat\.[a-f0-9]{32}\.tmp") &&
-                               (File.GetAttributes(f)&FileAttributes.ReparsePoint)==0)File.Delete(f);
-                        }
+        internal static void Forget(string root,string clientId,string key,CancellationToken ct){
+            Guard<bool>(delegate {
+                string id=App(clientId),path=Cache(root,id);
+                ct.ThrowIfCancellationRequested();
+                using(Lease(path)){
+                    if(key==null){
+                        // Dedicated recovery action for an unreadable local vault only.
+                        try{Read(path,id);}
+                        catch(Failure){ct.ThrowIfCancellationRequested();File.Delete(path);return true;}
+                        throw Fail("缓存可正常读取。请逐个选择要移除的游戏账号。");
                     }
+                    var v=Read(path,id);
+                    if(v.accounts.RemoveAll(a=>a.uuid==key)!=1)throw Fail("这条账号记录已变化，请刷新。");
+                    if(v.current==key)v.current="";
+                    Save(path,id,v,ct);
+                    return true;
                 }
-                return true;
             });
         }
     }
 }
-

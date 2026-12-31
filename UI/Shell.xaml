@@ -4,8 +4,9 @@
    <Setter Property="FontFamily" Value="Microsoft YaHei UI"/><Setter Property="FontSize" Value="15"/>
    <Setter Property="Padding" Value="17,11"/><Setter Property="Foreground" Value="#F4F7FF"/>
    <Setter Property="Background" Value="#23DDE9FF"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="BorderThickness" Value="0"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Border Name="Face" Padding="{TemplateBinding Padding}" CornerRadius="10" Background="{TemplateBinding Background}">
+    <Border Name="Face" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" CornerRadius="10" Background="{TemplateBinding Background}">
       <ContentPresenter RecognizesAccessKey="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
     </Border>
     <ControlTemplate.Triggers>
@@ -18,7 +19,25 @@
   <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="10,8"/></Style>
   <Style x:Key="Gold" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#FFCF77"/><Setter Property="Foreground" Value="#251B19"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="17"/></Style>
   <Style x:Key="Tab" TargetType="Button" BasedOn="{StaticResource Ghost}"><Setter Property="FontSize" Value="16"/><Setter Property="Width" Value="86"/><Setter Property="Height" Value="55"/><Setter Property="FontWeight" Value="DemiBold"/></Style>
- </Grid.Resources>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Width" Value="10"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Grid Background="Transparent">
+     <Track Name="PART_Track" IsDirectionReversed="True">
+      <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False">
+       <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+      </RepeatButton></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb MinHeight="28"><Thumb.Template><ControlTemplate TargetType="Thumb">
+       <Border Name="ThumbFace" Background="#425776" CornerRadius="4" Margin="1,0"/>
+      </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False">
+       <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+      </RepeatButton></Track.IncreaseRepeatButton>
+     </Track>
+    </Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+</Grid.Resources>
  <Image Name="Backdrop" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
  <Rectangle IsHitTestVisible="False">
   <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -31,62 +50,75 @@
    <GradientStop Offset=".87" Color="#55071023"/><GradientStop Offset="1" Color="#E5091023"/>
   </LinearGradientBrush></Rectangle.Fill>
  </Rectangle>
- <Grid Name="PlayView" Margin="0,72,0,0">
-  <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <StackPanel Name="Hero" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="70,32,0,0">
-   <StackPanel Orientation="Horizontal" Margin="4,0,0,13">
-     <Rectangle Height="2" Width="25" Fill="#F8C875" Margin="0,1,13,0"/>
-     <TextBlock Text="M I N E C R A F T    /    J A V A   版" FontFamily="Segoe UI Semibold, Microsoft YaHei UI" Foreground="#FFE1A6" FontWeight="SemiBold" FontSize="14"/>
+ <Grid Name="LibraryView" Margin="26,83,26,24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="7,3,3,18">
+   <Button Name="NewGame" DockPanel.Dock="Right" Content="＋  新建实例" VerticalAlignment="Center" Padding="22,10"/>
+   <Button Name="ImportGame" DockPanel.Dock="Right" Content="导入" Padding="22,10" VerticalAlignment="Center" Margin="0,0,11,0"/>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+    <TextBlock Text="开始游戏" FontWeight="Bold" FontSize="30"/>
+    <TextBlock Name="CountLabel" Margin="15,4,0,0" VerticalAlignment="Center" Foreground="#AFC6E4" FontSize="14"/>
    </StackPanel>
-   <Grid Name="HeroTitle">
-    <TextBlock Text="群星驿站" FontSize="71" FontWeight="Bold" Margin="2,5,0,0" Foreground="#9A050F22"/>
-    <TextBlock Text="群星驿站" FontSize="71" FontWeight="Bold" Foreground="#FFFCF4"/>
-   </Grid>
-   <Button Name="Guide" HorizontalAlignment="Left" Style="{StaticResource Ghost}" Margin="-6,14,0,0">
-    <StackPanel Orientation="Horizontal">
-     <TextBlock Name="GuideLabel" Text="查看联机指南" FontSize="16" Foreground="#E5EBFC"/>
-     <Path Data="M0,0 L5,5 0,10" Stroke="#E5EBFC" StrokeThickness="1.7" Margin="13,0,0,0" VerticalAlignment="Center"/>
-    </StackPanel>
-   </Button>
-  </StackPanel>
-  <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="#385B7DA9" Background="#EC0C1529">
-   <Grid Name="Dock" Margin="49,23,49,23" MinHeight="66">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <Button Name="Edition" Style="{StaticResource Ghost}" Padding="4,4,14,4" ToolTip="选择游戏版本和优化选项">
-      <StackPanel Orientation="Horizontal">
-       <Grid Width="47" Height="47" VerticalAlignment="Center">
-        <Path Data="M2,13 L23,2 44,13 23,24 Z" Fill="#9BCFBA"/><Path Data="M2,13 L23,24 23,46 2,35 Z" Fill="#4E9C92"/>
-        <Path Data="M44,13 L23,24 23,46 44,35 Z" Fill="#326275"/>
-        <Path Data="M21,8 L23,3 25,8 32,11 25,13 23,17 21,13 14,11 Z" Fill="#F7FFDF"/>
-        <Path Data="M5,21 L10,24 10,29 5,26 Z M10,29 L15,32 15,37 10,34 Z" Fill="#40867E"/>
-       </Grid>
-       <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-        <TextBlock Name="EditionTitle" MaxWidth="217" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontSize="18" FontWeight="Bold" Text="原版生存"/>
-        <TextBlock Name="EditionVersion" MaxWidth="217" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" FontSize="14" Foreground="#ACBCD3" Text="Minecraft 26.4.1"/>
-       </StackPanel>
-       <Path Data="M0,0 L5,5 10,0" Stroke="#C2D1E8" StrokeThickness="1.6" VerticalAlignment="Center" Margin="19,2,0,0"/>
-      </StackPanel>
-    </Button>
-    <Grid Grid.Column="1" Margin="24,0,24,0" VerticalAlignment="Center">
-     <StackPanel Name="Work" Visibility="Collapsed">
-      <TextBlock Name="ProgressText" FontSize="14" TextTrimming="CharacterEllipsis" Foreground="#D3DBE9" Margin="0,0,0,10"/>
-      <ProgressBar Name="Meter" Height="5" Maximum="100" Foreground="#FFCF77" Background="#445372" BorderThickness="0"/>
-     </StackPanel>
-     <StackPanel Name="ReadyInfo" VerticalAlignment="Center" HorizontalAlignment="Right">
-       <TextBlock Name="State" FontSize="14" Foreground="#C1CEE2" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
-       <Button Name="Check" Content="检查更新" Style="{StaticResource Ghost}" HorizontalAlignment="Right" Padding="5,4,0,4" FontSize="14" Foreground="#FFDA96"/>
-     </StackPanel>
+  </DockPanel>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="27*" MinWidth="213"/><ColumnDefinition Width="14"/><ColumnDefinition Width="73*"/></Grid.ColumnDefinitions>
+   <Border CornerRadius="18" Background="#EA0D172B" BorderThickness="1" BorderBrush="#324260" Padding="11">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="6,3,3,12">
+      <Button Name="ArchiveTab" DockPanel.Dock="Right" Content="归档" Style="{StaticResource Ghost}" Foreground="#B7CDE8" Padding="6" FontSize="13"/>
+      <TextBlock Name="ShelfLabel" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Text="实例列表"/>
+     </DockPanel>
+     <Border DockPanel.Dock="Top" BorderThickness="1" BorderBrush="#415572" Background="#B2091426" CornerRadius="8" Margin="2,0,2,10">
+      <Grid>
+       <TextBlock Name="QueryHint" Text="搜索实例" FontSize="13" VerticalAlignment="Center" Foreground="#A9BED5" Margin="10,0,3,0" IsHitTestVisible="False"/>
+       <TextBox Name="ShelfQuery" MaxLength="60" AutomationProperties.Name="筛选实例" Padding="8,7" Margin="0,0,28,0" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="White" CaretBrush="White" />
+       <Button Name="ClearQuery" Visibility="Collapsed" Content="×" ToolTip="清除筛选" HorizontalAlignment="Right" Style="{StaticResource Ghost}" FontSize="17" Padding="8,3"/>
+      </Grid>
+     </Border>
+     <Button Name="RefreshShelf" DockPanel.Dock="Bottom" Style="{StaticResource Ghost}" Foreground="#ABC4E9" FontSize="14" Margin="0,9,0,0" Content="刷新列表"/>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Shelf"/></ScrollViewer>
+    </DockPanel>
+   </Border>
+   <Border Grid.Column="2" CornerRadius="18" BorderThickness="1" BorderBrush="#445472">
+    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.85">
+      <GradientStop Offset="0" Color="#F61A3453"/><GradientStop Offset=".58" Color="#D313233E"/><GradientStop Offset="1" Color="#C109142D"/>
+    </LinearGradientBrush></Border.Background>
+    <Grid>
+     <Viewbox Margin="0,0,0,2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Stretch="Uniform" Opacity=".48" IsHitTestVisible="False">
+      <Canvas Width="800" Height="278" ClipToBounds="True">
+       <Ellipse Width="104" Height="104" Canvas.Left="610" Canvas.Top="25" Fill="#33548BAC"/>
+       <Ellipse Width="72" Height="72" Canvas.Left="626" Canvas.Top="41" Fill="#DFF6CF8C"/>
+       <Path Data="M0,202 L90,175 151,192 284,150 363,162 424,139 484,143 545,112 591,118 666,78 727,133 800,117 800,254 0,254 Z" Fill="#65518095"/>
+       <Path Data="M0,213 L187,170 278,205 420,172 507,189 584,145 676,170 800,119 800,260 0,260 Z" Fill="#B4335F7D"/>
+       <Path Data="M0,189 L100,211 222,218 358,207 484,222 607,205 717,169 800,182 800,259 0,259 Z" Fill="#DC1E3957"/>
+       <Path Data="M635,40 L636,50 647,51 636,52 635,63 634,52 623,51 634,50 Z M503,36 L505,43 512,45 505,46 503,53 502,46 494,45 501,43 Z M740,51 L741,55 745,56 741,57 740,62 739,57 735,56 739,55 Z" Fill="#FFF2C3"/>
+      </Canvas>
+     </Viewbox>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="4">
+      <StackPanel Name="GameFocus" Margin="27,24,25,24"/>
+     </ScrollViewer>
     </Grid>
-    <Button Name="Primary" Grid.Column="2" Style="{StaticResource Gold}" Width="226" Height="61">
-      <StackPanel Orientation="Horizontal">
-        <Path Name="PrimaryGlyph" Data="M10,0 V14 M4,8 L10,14 16,8 M0,14 V20 H20 V14" Stroke="#302018" StrokeThickness="2.1" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
-        <TextBlock Name="PrimaryText" Text="下载游戏" FontSize="21" Margin="15,0,0,0" VerticalAlignment="Center"/>
-      </StackPanel>
-    </Button>
-   </Grid>
+   </Border>
+  </Grid>
+  <DockPanel Grid.Row="2" Margin="7,14,3,0">
+   <Button Name="LibraryCancel" DockPanel.Dock="Right" Content="取消" Visibility="Collapsed"/>
+   <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+    <TextBlock Name="LibraryMessage" FontSize="14" Foreground="#C3D9F3" TextTrimming="CharacterEllipsis"/>
+    <ProgressBar Name="LibraryMeter" Height="4" Margin="0,8,0,0" Visibility="Collapsed" Background="#193554" BorderThickness="0" Foreground="#91EDCF"/>
+   </StackPanel>
+  </DockPanel>
+ </Grid>
+ <Grid Name="PlayView" Margin="30,92,30,32" Visibility="Collapsed">
+  <Border Background="#F0152741" CornerRadius="18" Padding="30,26" MaxWidth="680" VerticalAlignment="Center">
+   <StackPanel>
+    <TextBlock Name="SyncTitle" Foreground="#FFF3DB" FontWeight="SemiBold" FontSize="23" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Name="ProgressText" Foreground="#CEE5F8" TextWrapping="Wrap" FontSize="15" Margin="0,18,0,12"/>
+    <ProgressBar Name="Meter" Height="6" Maximum="100" Foreground="#8FF1D7" Background="#445372" BorderThickness="0"/>
+    <Button Name="SyncCancel" Content="取消" Margin="0,22,0,0" HorizontalAlignment="Right" MinWidth="95"/>
+   </StackPanel>
   </Border>
  </Grid>
- <Border Name="ContentView" Background="#EB0B1327" Visibility="Collapsed" Padding="0,82,0,0">
+ <Border Name="ContentView" Background="#FB0B1327" Visibility="Collapsed" Padding="0,82,0,0">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel Name="PageContent" MaxWidth="830" Margin="54,23,54,55"/>
   </ScrollViewer>
@@ -104,9 +136,9 @@
    </StackPanel>
    <Grid Name="Tabs" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,54,0">
     <StackPanel Orientation="Horizontal">
-     <Button Name="PlayTab" Content="游戏" Style="{StaticResource Tab}"/>
-     <Button Name="ServerTab" Content="服务器" Style="{StaticResource Tab}"/>
-     <Button Name="SocialTab" Content="社区" Style="{StaticResource Tab}"/>
+     <Button Name="PlayTab" Content="开始游戏" Style="{StaticResource Tab}"/>
+     <Button Name="DownloadTab" Content="下载" Style="{StaticResource Tab}"/>
+     <Button Name="ServerTab" Content="多人联机" Style="{StaticResource Tab}"/>
      <Button Name="SettingsTab" Content="设置" Style="{StaticResource Tab}"/>
     </StackPanel>
     <Border Name="Selected" Width="28" Height="3" Background="#FCD68B" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="29,0,0,0"/>
@@ -122,7 +154,7 @@
            <Path Fill="#9DEBDC" Data="M7,13 H9 V16 H7Z M14,13 H16 V16 H14Z"/>
           </Grid>
         </Border>
-        <TextBlock Name="AccountName" Text="登录" Foreground="#F7F8FD" Margin="10,0,0,0" FontSize="14" TextTrimming="CharacterEllipsis" MaxWidth="112" VerticalAlignment="Center"/>
+        <TextBlock Name="AccountName" Text="账户" Foreground="#F7F8FD" Margin="10,0,0,0" FontSize="14" TextTrimming="CharacterEllipsis" MaxWidth="112" VerticalAlignment="Center"/>
       </StackPanel>
      </Button>
      <Rectangle Width="1" Height="19" Fill="#52647FB0" Margin="10,0,12,0"/>
