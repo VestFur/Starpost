@@ -1,8 +1,8 @@
 # 群星驿站 · Starpost
 
-**[下载 3.4.0 预览版 · Windows x64](https://github.com/VestFur/Starpost/releases/download/v3.4.0-preview.1/Starpost-3.4.0-win-x64.msi)**　[安装说明与 SHA-256 校验值](https://github.com/VestFur/Starpost/releases/tag/v3.4.0-preview.1)
+**[下载 3.4.0 预览版 2 · Windows x64](https://github.com/VestFur/Starpost/releases/download/v3.4.0-preview.2/Starpost-3.4.0-setup2-win-x64.msi)**　[安装说明与 SHA-256 校验值](https://github.com/VestFur/Starpost/releases/tag/v3.4.0-preview.2)
 
-首次安装只需下载一个 MSI。打开「游戏库」可以新建或导入自己的实例，也可以在「服务器」查看整合包，选好模组后同步到游戏库。
+双击 MSI 可选择启动器安装目录。已安装上一版也可以直接运行新版安装包，游戏库和存档留在原处。打开「游戏库」可以新建或导入自己的实例，也可以在「服务器」查看整合包，选好模组后同步到游戏库。
 
 预览版使用自签名，Windows 可能提示发布者不受信任。请先核对下载来源和校验值，无需安装根证书。内置微软登录和在线更新通道尚未开放。服务器地址由服主另行提供。
 
