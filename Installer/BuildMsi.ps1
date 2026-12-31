@@ -118,6 +118,7 @@ try{
         'RemoveRegistryValues^^2600','RemoveShortcuts^^3200','RemoveFiles^^3500','InstallFiles^^4000','CreateShortcuts^^4500',
         'WriteRegistryValues^^5000','RegisterUser^^6000','RegisterProduct^^6100','PublishFeatures^^6300','PublishProduct^^6400','InstallFinalize^^6600')
     Add-InstallerTable InstallExecuteSequence 'Action^Condition^Sequence' 's72^S255^I2' Action $execute
+    Add-InstallerTable AdminExecuteSequence 'Action^Condition^Sequence' 's72^S255^I2' Action @('CostInitialize^^800','FileCost^^900','CostFinalize^^1000','InstallValidate^^1400','InstallInitialize^^1500','InstallAdminPackage^^4000','InstallFinalize^^6600')
     Add-InstallerTable InstallUISequence 'Action^Condition^Sequence' 's72^S255^I2' Action ($ui+@('Location^NOT Installed AND UILevel = 5^1100','ExecuteAction^^1300'))
     $view=Invoke-InstallerMethod $db OpenView @('INSERT INTO _Streams (Name, Data) VALUES (?, ?)')
     $row=Invoke-InstallerMethod $installer CreateRecord @(2)
