@@ -68,7 +68,7 @@ try{
         'Installed OR (VersionNT64 AND NOT ALLUSERS)^请使用 64 位 Windows，按当前账户安装。')
     # Only migrate the matching per-user 3.4.0 package, within the MSI transaction.
     Add-InstallerTable Upgrade 'UpgradeCode^VersionMin^VersionMax^Language^Attributes^Remove^ActionProperty' 's38^S20^S20^S255^i4^S255^s72' 'UpgradeCode^VersionMin^VersionMax^Language^Attributes' @(
-        '{C5CB481D-4FC6-4B4E-ACF5-7029302D87FF}^3.4.0^$UpgradeMax^2052^768^^OLDPREV')
+        "{C5CB481D-4FC6-4B4E-ACF5-7029302D87FF}^3.4.0^$UpgradeMax^2052^768^^OLDPREV")
     Add-InstallerTable Directory 'Directory^Directory_Parent^DefaultDir' 's72^S72^l255' Directory @(
         'TARGETDIR^^SourceDir','LocalAppDataFolder^TARGETDIR^.','LocalPrograms^LocalAppDataFolder^Programs',
         'INSTALLDIR^LocalPrograms^SPST34~1|Starpost-Local-3.4.0','ModsDir^INSTALLDIR^client','ProgramMenuFolder^TARGETDIR^.')
