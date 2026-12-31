@@ -1,5 +1,15 @@
 # 群星驿站 · Starpost
 
+**[下载 3.4.0 预览版 · Windows x64](https://github.com/VestFur/Starpost/releases/download/v3.4.0-preview.1/Starpost-3.4.0-win-x64.msi)**　[安装说明与 SHA-256 校验值](https://github.com/VestFur/Starpost/releases/tag/v3.4.0-preview.1)
+
+首次安装只需下载一个 MSI。打开「游戏库」可以新建或导入自己的实例，也可以在「服务器」查看整合包，选好模组后同步到游戏库。
+
+预览版使用自签名，Windows 可能提示发布者不受信任。请先核对下载来源和校验值，无需安装根证书。内置微软登录和在线更新通道尚未开放。服务器地址由服主另行提供。
+
+## 公开源码和构建说明 · 2.2.1
+
+以下说明和 GitHub 自动生成的源码压缩包对应 2.2.1。3.4.0 本次仅发布玩家安装包。
+
 给小型 Minecraft Java 生存服使用的 Windows 启动器。先选服务器，再查看服主发布的整合包，核对变化后才开始同步。每个服保留自己的选择。社区里的旅行手札按服分册，地名、日期、留言和可选坐标仅保存在本机。
 
 **2.2.1 · Windows x64**　[玩家说明](玩家说明.txt) · [示例客户端清单](Servers/Examples/client-v2.json) · [MIT 许可](LICENSE)
