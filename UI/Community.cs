@@ -228,13 +228,12 @@ sealed partial class MainWindow {
         Row("退出社区","撤销当前启动器的社区授权，不影响游戏账号。",ActionButton("退出并撤销",AskLogout));
     }
     void AboutPage(){
-        string version=distribution.version??"3.4.0";
-        Heading("关于","群星驿站   ·   版本 "+version);
-        Section("社区");
-        Row("驿站社区","使用 Thsown 社区账号查看帖子、发布内容与管理角色资料。",ActionButton("社区账号",()=>Navigate(4)));
-        Row("群星足迹","本机旅行手札，记录游戏中的地点与见闻。",ActionButton("打开手札",OpenBook));
-        Section("帮助");
-        Row("使用说明","联机准备、实例管理与常见操作。",ActionButton("查看",()=>{guideFromAbout=true;showGuide=true;Navigate(1);}));
+        string version=distribution.version??"3.5.0";
+        BeginPage("关于","Starpost 群星驿站 · 启动器 "+version+" · 安装程序 3.5.0");
+        var ver=new StackPanel();ver.Children.Add(HomeText("群星驿站 "+version,22,Palette.Text(),true));var vd=HomeText(I18n.T("启动器与安装程序版本统一为 3.5.0。配置、版本目录与游戏数据沿用原位置，已有内容不会因升级被清除。"),13,Palette.Muted(),false,true);vd.Margin=new Thickness(0,4,0,0);ver.Children.Add(vd);
+        var check=DsButton("检查更新",()=>CheckForUpdates(),"secondary");check.Margin=new Thickness(0,10,0,0);check.HorizontalAlignment=HorizontalAlignment.Left;ver.Children.Add(check);Body.Children.Add(Card350(ver));
+        var community=new StackPanel();community.Children.Add(HomeText(I18n.T("社区"),15,Palette.Text(),true));var cd=HomeText(I18n.T("驿站社区用于查看帖子、发布内容与管理角色资料；群星足迹是本机旅行手札，内容仅保存在本机。"),13,Palette.Muted(),false,true);cd.Margin=new Thickness(0,4,0,9);community.Children.Add(cd);var cb=new WrapPanel();var ca=DsButton("社区账号",()=>Navigate(4),"secondary");ca.Margin=new Thickness(0,0,8,0);cb.Children.Add(ca);cb.Children.Add(DsButton("打开群星足迹",OpenBook,"secondary"));community.Children.Add(cb);Body.Children.Add(Card350(community));
+        var help=new StackPanel();help.Children.Add(HomeText(I18n.T("帮助"),15,Palette.Text(),true));var hd=HomeText(I18n.T("使用说明涵盖联机准备、版本管理与常见操作。"),13,Palette.Muted(),false,true);hd.Margin=new Thickness(0,4,0,0);help.Children.Add(hd);var view=DsButton("查看使用说明",()=>{guideFromAbout=true;showGuide=true;Navigate(1);},"secondary");view.Margin=new Thickness(0,9,0,0);view.HorizontalAlignment=HorizontalAlignment.Left;help.Children.Add(view);Body.Children.Add(Card350(help));
     }
     void CommunityPage(){
         Body.Children.Clear();
@@ -243,7 +242,7 @@ sealed partial class MainWindow {
             if(communityStatus!="")Add(Body,Copy(communityStatus,14,"#FFDB92"));
             Row("网站账号","在系统浏览器中注册、登录或管理授权。启动器不接收网站密码。",ActionButton("账号管理",()=>Navigate(4)));
             Row("群星足迹","本机旅行手札，内容仅存本机，不会上传。",ActionButton("打开手札",OpenBook));
-            Row("使用说明","联机准备、实例管理与常见操作。",ActionButton("查看",()=>{showGuide=true;Navigate(1);}));
+            Row("使用说明","联机准备、版本管理与常见操作。",ActionButton("查看",()=>{showGuide=true;Navigate(1);}));
             return;
         }
         CommunityBanner(portalName,profile==null?"先设置公开昵称，就可以发布帖子和回复。":"Thsown 在线社区   ·   游戏正版账号独立登录",

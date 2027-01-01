@@ -10,12 +10,12 @@ static partial class Library {
     internal static GameProfile SettingsFor(string root,string id){return Read(Folder(root,id));}
     internal static void Configure(string root,GameProfile old,GameProfile change){
         RequireClosed(root,old);
-        Need(!old.archived&&old.id==change.id&&old.serverId==change.serverId,"请重新选择活动的实例。");
+        Need(!old.archived&&old.id==change.id&&old.serverId==change.serverId,"请重新选择活动的版本。");
         bool version=old.mc!=change.mc||old.Runtime!=change.Runtime||old.external!=change.external||old.handoff!=change.handoff;
         if(version){
-            Need(old.serverId==null,"受管实例版本跟随服务器清单。");
+            Need(old.serverId==null,"受管版本版本跟随服务器清单。");
             string saves=Path.Combine(Game(root,old),"saves");Check(saves);
-            Need(!Directory.Exists(saves)||!Directory.EnumerateFileSystemEntries(saves).Any(),"实例已有存档。请另存副本并取消复制世界，再改版本。");
+            Need(!Directory.Exists(saves)||!Directory.EnumerateFileSystemEntries(saves).Any(),"版本已有存档。请另存副本并取消复制世界，再改版本。");
             Need(change.Mods||!Files(root,old,true).Any(IsJar),"切到原版前须停用所有模组。");
             if(old.mc!=change.mc){change.java=null;change.javaPin=null;}
         }
@@ -33,7 +33,7 @@ static partial class Library {
             var sub=queue.Dequeue();string dir=Path.Combine(game,sub);Check(dir);
             if(!Directory.Exists(dir))continue;
             foreach(var file in Directory.EnumerateFileSystemEntries(dir)){
-                Need(--budget>=0,"设置目录内容过多，请直接打开实例目录。");
+                Need(--budget>=0,"设置目录内容过多，请直接打开版本目录。");
                 string name=Path.GetFileName(file),relative=Path.Combine(sub,name);
                 if(name.StartsWith(".")||ProtectedName.IsMatch(relative)||file.Length>=244)continue;
                 var a=File.GetAttributes(file);

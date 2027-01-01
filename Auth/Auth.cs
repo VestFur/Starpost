@@ -1,4 +1,4 @@
-﻿// C# 5 / .NET Framework 4.8, Windows public client. No bundled app identity.
+// C# 5 / .NET Framework 4.8, Windows public client. No bundled app identity.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,9 +15,14 @@ using Obj = System.Collections.Generic.Dictionary<string, object>;
 namespace Starpost {
     public sealed class GameAccount {
         public string Name, Uuid, AccessToken, Xuid, ClientId;
+        public bool ThirdParty;
+        public string ThirdPartyUrl, AuthlibPath;
         internal DateTime ValidUntil;
-        internal bool Current {get{return ValidUntil>DateTime.UtcNow.AddSeconds(20)&&
-            !string.IsNullOrEmpty(AppRegistration.Id)&&ClientId==AppRegistration.Id;}}
+        internal bool Current {get{
+            if(ValidUntil<=DateTime.UtcNow.AddSeconds(20)||String.IsNullOrEmpty(AccessToken))return false;
+            if(ThirdParty)return !String.IsNullOrEmpty(ThirdPartyUrl)&&!String.IsNullOrEmpty(AuthlibPath);
+            return !string.IsNullOrEmpty(AppRegistration.Id)&&ClientId==AppRegistration.Id;
+        }}
     }
 
     public static class Auth {

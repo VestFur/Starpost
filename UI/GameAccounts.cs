@@ -5,11 +5,12 @@ sealed partial class MainWindow {
     Auth.Label[] gameAccounts=new Auth.Label[0];
     string gameKey,vaultProblem,gameHint="";
     void GameEntry(){
-        Row("微软游戏账户",!Configured?"微软登录尚未启用，可使用离线角色或正版启动器。":
-            saved==""?"尚未选择游戏账号":"当前选择  ·  "+saved+"，启动时在线核验。",ActionButton("游戏账户",()=>Navigate(6)));
+        Row("游戏账户",!Configured?"微软登录尚未启用；可使用第三方认证账户、离线角色或正版启动器接力。":
+            saved==""?"微软账户尚未选择；也可使用第三方认证账户或离线角色。":"微软当前选择  ·  "+saved+"，启动时在线核验。",ActionButton("游戏账户",()=>Navigate(6)));
     }
-    void GamePage(){
-        Heading("游戏账户","管理微软账号、离线角色与正版启动器接力。");
+    void GamePageLegacy(){
+        Heading("游戏账户","管理微软账号、第三方认证账户、离线角色与正版启动器接力。");
+        Section("微软账户");
         if(!Configured){
             bool blank=String.IsNullOrEmpty(distribution.clientId)&&String.IsNullOrEmpty(AppRegistration.Id);
             Row(blank?"微软登录尚未启用":"微软登录未能启用",
@@ -28,13 +29,15 @@ sealed partial class MainWindow {
                     "通过 Xbox、Java 版权益和档案核验后才会选用。本机已保存 "+gameAccounts.Length+" 个。",add);
                 foreach(var entry in gameAccounts){
                     var a=entry;
-                    Row(a.Name+(a.Current?"   ·   当前":""),"启动前联网核验，切换仅影响之后启动的游戏。",
-                        ActionButton("管理",()=>ManageGame(a)));
+                    Row(a.Name+(a.Current?"   ·   "+I18n.T("当前"):""),"启动前联网核验，切换仅影响之后启动的游戏。",
+                        ActionButton("管理",()=>ManageGame(a)),true);
                 }
                 Row("本机保存范围","续期授权由当前 Windows 账户加密保护。清除记录不会撤销网站授权或关闭已运行的游戏。请勿在共用的 Windows 账户下保存账号。");
             }
         }
-        Row("已有正版启动器","在「开始游戏」选择实例，从「管理」打开「正版启动器接力」。服务器整合包请先在「多人联机」同步。",ActionButton("前往开始游戏",()=>Navigate(7),!Configured));
+        ThirdPartySection();
+        Section("离线与接力");
+        Row("已有正版启动器","在「开始游戏」选择版本，从「管理」打开「正版启动器接力」。服务器整合包请先在「多人联机」同步。",ActionButton("前往开始游戏",()=>Navigate(7),!Configured));
         LocalAccountRow();
     }
     void ManageGame(Auth.Label a){

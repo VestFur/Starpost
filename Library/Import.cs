@@ -21,7 +21,7 @@ internal sealed class ImportDescription {
 internal static partial class Importer {
     const long MiB=1048576, MaxFile=1024*MiB, MaxTotal=32*1024*MiB;
     const string Index="modrinth.index.json";
-    const string Unsupported="这是清单式整合包，当前无法获取其中的安装项。请先用兼容启动器准备完整实例，再选择包含 mods 的游戏目录。";
+    const string Unsupported="这是清单式整合包，当前无法获取其中的安装项。请先用兼容启动器准备完整版本，再选择包含 mods 的游戏目录。";
     internal sealed class Item {
         internal string Path,Local,Entry,Url,Sha512,Sha1;
         internal int Layer;
@@ -49,7 +49,7 @@ internal static partial class Importer {
         Need(pieces.Length<=24&&pieces.All(v=>v.Length>0&&v.Length<=155&&v.Trim()==v&&!v.EndsWith(".")&&!Reserved.IsMatch(v)),"含不允许的文件名或空路径。");
     }
     static string Disk(string path){
-        Need(!String.IsNullOrEmpty(path)&&Regex.IsMatch(path,@"\A[A-Za-z]:\\")&&path.IndexOf(':',2)<0&&!path.Contains('/'),"请选择本地文件或实例目录。");
+        Need(!String.IsNullOrEmpty(path)&&Regex.IsMatch(path,@"\A[A-Za-z]:\\")&&path.IndexOf(':',2)<0&&!path.Contains('/'),"请选择本地文件或版本目录。");
         string p=Path.GetFullPath(path).TrimEnd('\\');
         Need(p.Length>3&&new DriveInfo(p.Substring(0,3)).DriveType==DriveType.Fixed,"请选择本机内部磁盘。");
         for(string current=p;current!=null;current=Path.GetDirectoryName(current))
@@ -177,7 +177,7 @@ internal static partial class Importer {
     // Read only identities from the selected local instance. Never honor launch commands, library sources or patches.
     static void Prism(Plan p,Map doc){
         var parts=doc["components"] as object[];
-        Need(parts!=null&&parts.Length>=1&&parts.Length<=128,"无法确认实例版本，请改选其中的游戏目录并手动指定版本。");
+        Need(parts!=null&&parts.Length>=1&&parts.Length<=128,"无法确认版本版本，请改选其中的游戏目录并手动指定版本。");
         var loaders=new Dictionary<string,string>{
             {"net.minecraftforge","Forge"},{"net.neoforged","NeoForge"},
             {"net.fabricmc.fabric-loader","Fabric"},{"org.quiltmc.quilt-loader","Quilt"}};
@@ -189,7 +189,7 @@ internal static partial class Importer {
             string ver=(string)raw;
             if(id=="net.minecraft"){Need(p.Game==null);p.Game=ver;}
             else{
-                Need(p.Label==null,"检测到多个加载器，请先确认实例使用的加载器。");
+                Need(p.Label==null,"检测到多个加载器，请先确认版本使用的加载器。");
                 p.Label=loaders[id]+" "+ver;
                 if(loaders[id]=="Fabric")p.Loader=ver;
             }
@@ -237,7 +237,7 @@ internal static partial class Importer {
             var x=new Item{Path=rel,Size=(int)row["fileSize"],Sha512=((string)digests["sha512"]).ToLowerInvariant(),Sha1=((string)digests["sha1"]).ToLowerInvariant()};
             Need(Regex.IsMatch(x.Sha512,@"\A[0-9a-f]{128}\z")&&Regex.IsMatch(x.Sha1,@"\A[0-9a-f]{40}\z"));
             foreach(string url in (object[])row["downloads"]){var u=Source(url);if(u!=null){x.Url=u.AbsoluteUri;break;}}
-            Need(x.Url!=null,"整合包含无法安全直取的来源。请用原工具解包后选实例目录。");
+            Need(x.Url!=null,"整合包含无法安全直取的来源。请用原工具解包后选版本目录。");
             Add(p,x);
         }
     }
@@ -274,7 +274,7 @@ internal static partial class Importer {
                         if(dirs.Contains(parts[i])){roots.Add(i==0?"":String.Join("/",parts.Take(i))+"/");break;}
                     }
                 }
-                Need(roots.Count==1,"请选择一个完整实例的 ZIP，或解压后选择含 mods 目录的实例。");prefix=roots.Single();
+                Need(roots.Count==1,"请选择一个完整版本的 ZIP，或解压后选择含 mods 目录的版本。");prefix=roots.Single();
                 var folder=prefix.TrimEnd('/').Split('/').Last();
                 if(prefix!=""&&!Private.IsMatch(folder)&&!manifests.Contains("mmc-pack.json")&&
                     Regex.IsMatch(prefix,@"(?:^|/)versions/[^/]+/$",RegexOptions.IgnoreCase)){
@@ -285,7 +285,7 @@ internal static partial class Importer {
                     var mmc=list.Where(k=>k.Split('/').Length<=2&&String.Equals(Path.GetFileName(k),"mmc-pack.json",StringComparison.OrdinalIgnoreCase)).ToArray();
                     Need(mmc.Length==1);
                     string parent=mmc[0].Substring(0,mmc[0].LastIndexOf('/')+1);
-                    Need(prefix==parent||prefix==parent+".minecraft/"||prefix==parent+"minecraft/"||prefix==parent+"game/","实例索引与游戏目录不对应。");
+                    Need(prefix==parent||prefix==parent+".minecraft/"||prefix==parent+"minecraft/"||prefix==parent+"game/","版本索引与游戏目录不对应。");
                     Prism(p,Parse(zip.GetEntry(mmc[0]),ct));
                 }
             }
@@ -314,7 +314,7 @@ internal static partial class Importer {
         var p=new Plan{Root=Disk(path),Saves=includeSaves,WithOptions=options};
         bool dir=Directory.Exists(p.Root);
         p.Name=dir?Path.GetFileName(p.Root):Path.GetFileNameWithoutExtension(p.Root);
-        if(p.Name.Length==0||p.Name.Length>56||Regex.IsMatch(p.Name,@"[\p{C}]")||p.Name.StartsWith("."))p.Name="我的实例";
+        if(p.Name.Length==0||p.Name.Length>56||Regex.IsMatch(p.Name,@"[\p{C}]")||p.Name.StartsWith("."))p.Name="我的版本";
         if(dir){
             p.Kind="本地目录";
             string root=p.Root;
@@ -323,7 +323,7 @@ internal static partial class Importer {
             else if(!Directory.Exists(Path.Combine(root,"mods"))&&Directory.Exists(Path.Combine(root,"minecraft")))root=Disk(Path.Combine(root,"minecraft"));
             else if(!Directory.Exists(Path.Combine(root,"mods"))&&Directory.Exists(Path.Combine(root,"game")))root=Disk(Path.Combine(root,"game"));
             Need(!File.Exists(Path.Combine(root,"manifest.json"))&&!File.Exists(Path.Combine(root,Index)),Unsupported);
-            Need(!Directory.Exists(Path.Combine(root,"versions")),"请打开 versions，再选其中的单个实例。不会自动读取全局设置或其他版本的存档。");
+            Need(!Directory.Exists(Path.Combine(root,"versions")),"请打开 versions，再选其中的单个版本。不会自动读取全局设置或其他版本的存档。");
             if(options&&File.Exists(Path.Combine(root,Options)))Local(p,Path.Combine(root,Options),Options,ct);
             foreach(string key in new[]{"mods","config","resourcepacks","shaderpacks","saves"})
                 if(includeSaves||key!="saves")Walk(p,root,key,ct);
@@ -334,19 +334,19 @@ internal static partial class Importer {
                 using(var s=Open(old))using(var b=new MemoryStream()){
                     Need(s.Length>0&&s.Length<=4096);
                     Transfer(s,b,s.Length,null,ct);var doc=Metadata(b.ToArray());
-                    Need((int)doc["schema"]==1&&(string)doc["id"]==Path.GetFileName(p.Root),"旧实例身份不匹配。");
+                    Need((int)doc["schema"]==1&&(string)doc["id"]==Path.GetFileName(p.Root),"旧版本身份不匹配。");
                     var record=new GameProfile{name=(string)doc["name"],mc=(string)doc["mc"],loader=(string)doc["loader"],
                         external=doc["external"] as string,handoff=true,schema=1};
                     Library.Validate(record);
                     p.Game=record.mc;p.Name=record.name;
                     p.Label=record.external??"";
                     if(p.Label==""){p.Loader=record.loader;p.Label=p.Loader==""?"原版":"Fabric "+p.Loader;}
-                    p.Kind="群星驿站本机实例";
+                    p.Kind="群星驿站本机版本";
                 }
             }
             string mmc=Path.Combine(p.Root,"mmc-pack.json");
             if(File.Exists(mmc)){
-                Need(p.Game==null,"同一实例存在两种版本资料，请改选实际游戏目录。");
+                Need(p.Game==null,"同一版本存在两种版本资料，请改选实际游戏目录。");
                 Need(p.Files.Keys.Any(k=>k.StartsWith("mods/",StringComparison.Ordinal)),Unsupported);
                 using(var s=Open(mmc))using(var b=new MemoryStream()){
                     Need(s.Length>0&&s.Length<=4*MiB);
@@ -356,9 +356,9 @@ internal static partial class Importer {
         }else{
             string ext=Path.GetExtension(path).ToLowerInvariant();
             if(ext==".jar"){p.Kind="本地模组";Local(p,p.Root,"mods/"+Path.GetFileName(path),ct);}
-            else{Need(ext==".zip"||ext==".mrpack","请选实例目录、ZIP 或 .mrpack。");p.Kind=ext==".mrpack"?"Modrinth":"ZIP";ReadZip(p,ct);}
+            else{Need(ext==".zip"||ext==".mrpack","请选版本目录、ZIP 或 .mrpack。");p.Kind=ext==".mrpack"?"Modrinth":"ZIP";ReadZip(p,ct);}
         }
-        Need(p.Files.Count>0,"未找到可导入内容。请勾选已有设置或存档，或选择含模组的单个实例目录。仅有版本索引时请手动新建，不会复制游戏本体。");
+        Need(p.Files.Count>0,"未找到可导入内容。请勾选已有设置或存档，或选择含模组的单个版本目录。仅有版本索引时请手动新建，不会复制游戏本体。");
         foreach(string k in p.Files.Keys){
             for(int n=k.IndexOf('/');n>=0;n=k.IndexOf('/',n+1))Need(!p.Files.ContainsKey(k.Substring(0,n)));
         }

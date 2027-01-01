@@ -3,8 +3,7 @@ portable/
 Preview/
 Tests/Preview/
 Tests/Visual/
-Tests/Check340.txt
-Assets/
+Tests/Check*.txt
 release.json
 *.exe
 *.msi

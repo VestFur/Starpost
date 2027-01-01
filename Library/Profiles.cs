@@ -13,9 +13,29 @@ using System.Web.Script.Serialization;
 namespace Starpost {
 sealed partial class GameProfile {
     public int heapMiB {get;set;}
+    public bool memoryAuto {get;set;}
     public string java {get;set;}
     public string javaPin {get;set;}
+    public string javaMode {get;set;}
+    public string jvmArgs {get;set;}
+    public string gameArgs {get;set;}
+    public int windowWidth {get;set;}
+    public int windowHeight {get;set;}
+    public bool fullscreen {get;set;}
+    public string windowTitle {get;set;}
+    public string autoJoinServer {get;set;}
     internal GameProfile Clone(){return (GameProfile)MemberwiseClone();}
+    // 本机 Java 选择方式：inherit=跟随全局默认，auto=自动选择适合本版本的 Java，custom=为此版本指定 javaw.exe。
+    // 旧版 profile 没有 javaMode：java 为空时按 inherit 处理（全局默认“自动”时与旧行为等价），java 非空时按 custom 处理。
+    internal string ResolvedJavaMode {get{
+        if(javaMode=="inherit"||javaMode=="auto"||javaMode=="custom")return javaMode;
+        return String.IsNullOrEmpty(java)?"inherit":"custom";
+    }}
+    internal void NormalizeJavaMode(){
+        javaMode=ResolvedJavaMode;
+        if(javaMode=="custom"&&String.IsNullOrEmpty(java))javaMode="inherit";
+        if(javaMode!="custom"){java=null;javaPin=null;}
+    }
 
     public int schema {get;set;}
     public string id {get;set;}
@@ -42,11 +62,11 @@ sealed partial class GameProfile {
     internal bool Fabric {get{return String.IsNullOrEmpty(external)&&!String.IsNullOrEmpty(loader);}}
     internal bool Mods {get{return Fabric||!String.IsNullOrEmpty(external);}}
     public bool archived {get;set;}
-    internal string Label {get{return mc+"   ·   "+(!String.IsNullOrEmpty(external)?external:Fabric?"Fabric "+loader:"原版");}}
+    internal string Label {get{return mc+"   ·   "+(!String.IsNullOrEmpty(external)?external:Fabric?"Fabric "+loader:I18n.T("原版"));}}
 }
 static partial class Library {
     static void Need(bool ok,string error){if(!ok)throw new InvalidDataException(error);}
-    static void Check(string path){
+    internal static void Check(string path){
         Need(path.Length<248,"文件路径过长。请在设置中选用较短的目录。");
         for(string p=Path.GetFullPath(path);p!=null;p=Path.GetDirectoryName(p)){
             try{Need((File.GetAttributes(p)&FileAttributes.ReparsePoint)==0,"请使用普通目录和文件，不能是链接。");}
@@ -55,24 +75,31 @@ static partial class Library {
     }
     static string Base(string root){var d=Path.Combine(root,"library");Check(d);return d;}
     internal static string Folder(string root,string id){
-        Guid g;Need(Guid.TryParseExact(id,"N",out g)&&g.ToString("N")==id,"实例编号错误。");
+        Guid g;Need(Guid.TryParseExact(id,"N",out g)&&g.ToString("N")==id,"版本编号错误。");
         var d=Path.Combine(Base(root),id);Check(d);return d;
     }
     internal static void Validate(GameProfile p){
         Need(p!=null&&p.schema==1&&p.loader!=null&&!String.IsNullOrWhiteSpace(p.name)&&p.name.Length<=48&&
-            !p.name.Any(c=>Char.IsControl(c)||Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format),"请输入 1 至 48 个可见字符作为实例名。");
+            !p.name.Any(c=>Char.IsControl(c)||Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format),"请输入 1 至 48 个可见字符作为版本名。");
+        p.NormalizeJavaMode();
         Need(Regex.IsMatch(p.mc??"",@"\A[a-zA-Z0-9_.+-]{1,40}\z")&&Regex.IsMatch(p.loader,@"\A[a-zA-Z0-9_.+-]{0,40}\z")&&
              (String.IsNullOrEmpty(p.external)||p.loader==""&&p.external.Length<=100&&!p.external.Any(Char.IsControl)),"请填写有效版本与加载器。");
         Need(p.heapMiB==0||p.heapMiB>=1024&&p.heapMiB<=32768,"游戏内存需为 1024 至 32768 MiB。");
-        Need(p.serverId==null||Regex.IsMatch(p.serverId,@"\A[a-f0-9]{32}\z"),"服务器实例标识有误。");
+        Engine.ValidateLaunchOptions(p.jvmArgs,p.gameArgs,p.windowWidth,p.windowHeight);
+        string title=(p.windowTitle??"").Trim();
+        Need(title.Length<=64&&!title.Any(c=>Char.IsControl(c)||Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format),"窗口标题最多 64 个可见字符。");
+        string auto=(p.autoJoinServer??"").Trim();
+        Need(auto.Length<=260,"服务器地址过长。");
+        if(auto.Length>0){Need(Engine.QuickPlaySupported(p.mc),"自动进入服务器需要 Minecraft 1.20 或更新版本。");Engine.Server(auto);}
+        Need(p.serverId==null||Regex.IsMatch(p.serverId,@"\A[a-f0-9]{32}\z"),"服务器版本标识有误。");
         CheckDetails(p);
         if(!p.handoff)Engine.CheckLibraryVersion(p.mc,p.Runtime);
     }
     static GameProfile Read(string dir){
         string file=Path.Combine(dir,"profile.json");Check(file);
-        Need(new FileInfo(file).Length<4096,"实例描述过大。");
+        Need(new FileInfo(file).Length<16384,"版本描述过大。");
         var p=new JavaScriptSerializer().Deserialize<GameProfile>(File.ReadAllText(file,Encoding.UTF8));Validate(p);
-        Need(p.id==Path.GetFileName(dir)&&Directory.Exists(Path.Combine(dir,"game")),"实例目录不完整。");
+        Need(p.id==Path.GetFileName(dir)&&Directory.Exists(Path.Combine(dir,"game")),"版本目录不完整。");
         Check(Path.Combine(dir,"game"));return p;
     }
     internal static List<GameProfile> List(string root,out int unreadable){
@@ -85,13 +112,13 @@ static partial class Library {
     }
     internal static string Game(string root,GameProfile p){
         string dir=Folder(root,p.id);var q=Read(dir);
-        Need(q.memo==p.memo&&q.thumbnail==p.thumbnail&&q.serverId==p.serverId&&q.heapMiB==p.heapMiB&&q.java==p.java&&q.javaPin==p.javaPin&&q.mc==p.mc&&q.loader==p.loader&&q.external==p.external&&q.packProof==p.packProof&&q.handoff==p.handoff&&q.archived==p.archived&&q.name==p.name,"实例发生变更，请刷新游戏库。");
+        Need(q.memo==p.memo&&q.thumbnail==p.thumbnail&&q.serverId==p.serverId&&q.category==p.category&&q.favorite==p.favorite&&q.memoryAuto==p.memoryAuto&&q.heapMiB==p.heapMiB&&q.java==p.java&&q.javaPin==p.javaPin&&q.javaMode==p.ResolvedJavaMode&&q.jvmArgs==p.jvmArgs&&q.gameArgs==p.gameArgs&&q.windowWidth==p.windowWidth&&q.windowHeight==p.windowHeight&&q.fullscreen==p.fullscreen&&q.windowTitle==p.windowTitle&&q.autoJoinServer==p.autoJoinServer&&q.mc==p.mc&&q.loader==p.loader&&q.external==p.external&&q.packProof==p.packProof&&q.handoff==p.handoff&&q.archived==p.archived&&q.name==p.name,"版本发生变更，请刷新游戏库。");
         return Path.Combine(dir,"game");
     }
     static void Write(string dir,GameProfile p){
         Validate(p);string file=Path.Combine(dir,"profile.json"), tmp=file+"."+Guid.NewGuid().ToString("N");
         Check(file);Check(tmp);
-        var json=new JavaScriptSerializer().Serialize(p);Need(Encoding.UTF8.GetByteCount(json)<4096,"实例信息过长，请缩短名称或备注。");
+        var json=new JavaScriptSerializer().Serialize(p);Need(Encoding.UTF8.GetByteCount(json)<16384,"版本信息过长，请缩短名称或参数。");
         File.WriteAllText(tmp,json,new UTF8Encoding(false));
         if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);
     }
@@ -116,7 +143,7 @@ static partial class Library {
     internal static void Create(string root,GameProfile p,ImportDescription source,Action<string,int> progress,CancellationToken ct,string png=null){
         Validate(p);CheckTitle(root,p);
         string dest=Folder(root,p.id), temp=dest+".creating", game=Path.Combine(temp,"game");
-        Check(game);Need(!Directory.Exists(dest)&&!Directory.Exists(temp),"该实例目录已存在，请重新创建。");
+        Check(game);Need(!Directory.Exists(dest)&&!Directory.Exists(temp),"该版本目录已存在，请重新创建。");
         Directory.CreateDirectory(game);
         try{
             if(source!=null)Importer.Copy(source,game,progress,ct);
@@ -180,7 +207,7 @@ static partial class Library {
             Need(zip.GetEntry("install_profile.json")==null,"不能把安装器作为模组加入。");
             if(downloaded||fabric||quilt||forge||neo){
                 Need(p.Platform=="fabric"?fabric:p.Platform=="quilt"?quilt||fabric:p.Platform=="forge"?forge:
-                    p.Platform=="neoforge"?neo||p.mc.StartsWith("1.20.")&&forge:!downloaded,"文件与当前实例加载器不匹配。");
+                    p.Platform=="neoforge"?neo||p.mc.StartsWith("1.20.")&&forge:!downloaded,"文件与当前版本加载器不匹配。");
             }else Need(zip.Entries.Any(a=>a.FullName.EndsWith(".class")),"未找到模组代码。");
         }
     }
@@ -209,7 +236,7 @@ static partial class Library {
         Need(url.Scheme=="https"&&url.Host=="cdn.modrinth.com"&&url.IsDefaultPort&&url.UserInfo==""&&url.Query==""&&
             url.Fragment==""&&row.Size>0&&row.Size<=536870912&&ServerManifest.FileOk(row.File),"模组下载地址或大小无效。");
         var req=(HttpWebRequest)WebRequest.Create(url);req.AllowAutoRedirect=false;req.Timeout=30000;req.ReadWriteTimeout=30000;
-        req.UserAgent="Starpost/3.4.0";
+        req.UserAgent="Starpost/3.5.0";
         using(ct.Register(req.Abort))using(var response=(HttpWebResponse)req.GetResponse()){
             Need(response.StatusCode==HttpStatusCode.OK&&(response.ContentLength<0||response.ContentLength==row.Size),"模组大小与本次预览不一致。");
             using(var input=response.GetResponseStream())using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write)){
@@ -220,7 +247,7 @@ static partial class Library {
         Need(Same(dest,row),"下载摘要不符，已停止。");
     }
     internal static void Add(string root,GameProfile p,bool mods,string[] locals,PackItem[] online,Action<string,int> progress,CancellationToken ct){
-        Need(!p.archived&&(!mods||p.Mods),"请先选择活动的模组实例。");
+        Need(!p.archived&&(!mods||p.Mods),"请先选择活动的模组版本。");
         RequireClosed(root,p);
         string dir=Content(root,p,mods), stage=Path.Combine(Folder(root,p.id),"add-"+Guid.NewGuid().ToString("N"));
         Check(stage);Directory.CreateDirectory(dir);Directory.CreateDirectory(stage);
@@ -259,7 +286,7 @@ static partial class Library {
             }
         }catch{
             foreach(var f in moves)try{File.Move(f,Path.Combine(stage,Path.GetFileName(f)));}catch{preserve=true;}
-            if(preserve)throw new IOException("文件被占用，请检查实例目录中的 mods、resourcepacks 与 add- 暂存文件。");
+            if(preserve)throw new IOException("文件被占用，请检查版本目录中的 mods、resourcepacks 与 add- 暂存文件。");
             throw;
         }finally{if(!preserve)try{Directory.Delete(stage,true);}catch{}}
     }

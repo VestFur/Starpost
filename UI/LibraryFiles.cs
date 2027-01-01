@@ -15,15 +15,15 @@ namespace Starpost {
 sealed partial class MainWindow {
     void NewGame(bool requireLoader){
         Dismiss();Navigate(7);
-        ConfigureNew(null,requireLoader,null);
+        NewInstanceWizard(requireLoader);
     }
     void ImportGame(){
-        DialogStart("导入游戏","选择单个实例目录（如 .minecraft\\versions\\实例名）、整合包或服主清单。仅复制预览内容，原件保留。");
+        DialogStart("导入游戏","选择单个版本目录（如 .minecraft\\versions\\版本名）、整合包或服主清单。仅复制预览内容，原件保留。");
         var saves=new CheckBox{Content="同时复制受支持的单人存档（请先退出游戏）",Foreground=Brushes.White,FontSize=14,Margin=new Thickness(0,6,0,5)};
         var options=new CheckBox{Content="带上 options.txt 的常用画面、声音和按键设置",Foreground=Brushes.White,FontSize=14,Margin=new Thickness(0,6,0,5)};
         Add(Dialog,options);Add(Dialog,saves);
-        DialogActions(ActionButton("返回",Dismiss),ActionButton("实例目录",()=>{
-            using(var pick=new System.Windows.Forms.FolderBrowserDialog{Description="选择已有实例的游戏目录，原件保留。",ShowNewFolderButton=false}){
+        DialogActions(ActionButton("返回",Dismiss),ActionButton("版本目录",()=>{
+            using(var pick=new System.Windows.Forms.FolderBrowserDialog{Description="选择已有版本的游戏目录，原件保留。",ShowNewFolderButton=false}){
                 if(pick.ShowDialog()==System.Windows.Forms.DialogResult.OK){Dismiss();InspectInstance(pick.SelectedPath,saves.IsChecked==true,null,options.IsChecked==true);}
             }
         }),ActionButton("服主清单",()=>{
@@ -56,9 +56,9 @@ sealed partial class MainWindow {
         bool preserve=prior!=null&&!editing;
         var titles=Library.Titles(GameRoot,prior!=null&&editing?prior.id:null);
         string suggestion=editing?prior.name:prior!=null?Library.SuggestTitle(titles,prior.name+" 副本"):importing?Library.SuggestTitle(titles,plan.Name):"";
-        DialogStart(editing?"更改游戏版本":importing?"确认导入":requireLoader?"新建模组实例":"新建游戏实例",editing?"请先退出游戏。保留模组与设置，改动后需重新准备并核对兼容性。已有世界时请先另存不含存档的副本。":importing?"核对版本、加载器和下方文件来源。仅复制受支持内容，部分设置不会带入。":"选好版本后可直接改名。默认不装模组、不关联服务器。");
-        var name=Field("实例名称",suggestion.Length>48?suggestion.Substring(0,48):suggestion,48);
-        var mc=VersionField("Minecraft Java 版   ·   可选择或输入完整版本号",version,new[]{"26.4.1","26.4","26.3","26.2","26.1.2","1.21.5","1.21.1","1.20.6","1.20.5","1.20.1"},lockGame||preserve);
+        DialogStart(editing?"更改游戏版本":importing?"确认导入":requireLoader?"新建模组版本":"新建游戏版本",editing?"请先退出游戏。保留模组与设置，改动后需重新准备并核对兼容性。已有世界时请先另存不含存档的副本。":importing?"核对版本、加载器和下方文件来源。仅复制受支持内容，部分设置不会带入。":"选好版本后可直接改名。默认不装模组、不关联服务器。");
+        var name=Field("版本名称",suggestion.Length>48?suggestion.Substring(0,48):suggestion,48);
+        var mc=VersionField("Minecraft Java 版   ·   可选择或输入完整版本号",version,new[]{"26.4.1","26.4","26.3","26.2","26.1.2","1.21.5","1.21.1","1.20.6","1.20.5","1.20.4","1.20.1","1.19.4","1.19.2"},lockGame||preserve);
         var types=new List<string>{"原版","Fabric","Forge","NeoForge","Quilt","其他加载器"};
         int initial=requireLoader||importing&&!lockType&&!preserve?-1:loader==""?0:1;
         if(!String.IsNullOrEmpty(external)){
@@ -100,7 +100,7 @@ sealed partial class MainWindow {
                 problem.Text=values.Length==0?"没有核准的配对，可选只管理和接力。":"请选择准确版本。准备时还会核验实际发布文件。";
             }catch{if(n==cycle&&Dialog.Children.Contains(name))problem.Text="无法读取列表，请检查网络和游戏版本。也可手动输入。";}
         };
-        if(!lockGame&&!preserve)Chip(links,"查正式版",()=>load(false));
+        if(!lockGame&&!preserve)Chip(links,"查官方版本",()=>load(false));
         var versions=Chip(links,"查加载器版本",()=>load(true));
         var handoff=new CheckBox{Content="只管理本地文件，使用其他正版启动器接力",IsChecked=prior!=null&&prior.handoff,
             Foreground=Brushes.White,FontSize=14,Margin=new Thickness(0,8,0,0)};
@@ -111,12 +111,12 @@ sealed partial class MainWindow {
             versionBox.Visibility=caption.Visibility=i>=1&&(i!=5||!fixedType)?Visibility.Visible:Visibility.Collapsed;
             handoff.Visibility=i==5?Visibility.Collapsed:Visibility.Visible;
             caption.Text=i==5?"其他加载器名称及版本":(kind.SelectedItem as string)+" 版本";
-            description.Text=i<0?(requireLoader?"请选择加载器。创建后，可在该实例内找模组。":"未检测到加载器，请按原实例实际类型选择。"):
+            description.Text=i<0?(requireLoader?"请选择加载器。创建后，可在该版本内找模组。":"未检测到加载器，请按原版本实际类型选择。"):
                 requireLoader&&i==0?"原版无法加载模组，请选择匹配的加载器。":
                 i==5?"仅管理与接力。请使用匹配的正版启动器。":
                 i==2||i==3?(i==2?"Forge · 1.20.1":"NeoForge · 1.21.1")+"。可准备下拉列表中核准的配对，稍后另行确认官方安装器。其他配对可只管理与接力。":
                 i==4?"Quilt · 1.20.1、1.20.5、1.20.6 和 1.21 系列。仅准备可核验的稳定版组合。":
-                "支持 1.20.1、1.20.5、1.20.6、1.21 及 26 系列。Fabric 需稳定版。";
+                "支持 1.19 至 1.20.6、1.21 及 26 系列。26 系列快照仅支持原版；Fabric 需稳定版。";
             if((i==2||i==3)&&!fixedType){
                 string target=i==2?"1.20.1":"1.21.1";
                 var pins=Engine.Available(target,(string)kind.SelectedItem,CancellationToken.None);
@@ -158,8 +158,8 @@ sealed partial class MainWindow {
             Add(Dialog,extra);
         }
         var feedback=TextLine(Dialog,"",14,"#FFCA97",2);
-        DialogActions(ActionButton("取消",()=>{online.Cancel();Dismiss();}),ActionButton(editing?"保存版本":importing?"确认来源并导入":"创建实例",()=>{
-            if(kind.SelectedIndex<0||requireLoader&&kind.SelectedIndex==0){feedback.Text="请先为此实例选择加载器。";return;}
+        DialogActions(ActionButton("取消",()=>{online.Cancel();Dismiss();}),ActionButton(editing?"保存版本":importing?"确认来源并导入":"创建版本",()=>{
+            if(kind.SelectedIndex<0||requireLoader&&kind.SelectedIndex==0){feedback.Text="请先为此版本选择加载器。";return;}
             suggest();var specific=versionBox.Text.Trim();
             string selected=kind.SelectedIndex>=2?(string)kind.SelectedItem:null;
             if(selected!=null&&(!fixedType||kind.SelectedIndex<5)&&specific!="")selected+=" "+specific;
@@ -210,16 +210,16 @@ sealed partial class MainWindow {
                 var line=new DockPanel{Margin=new Thickness(0,4,3,4)};Add(rows,line);
                 if(mods&&p.serverId!=null&&Library.ManagedMod(GameRoot,p,IO.GetFileName(file))){
                     Right(line,ActionButton("清单管理",()=>{Dismiss();OpenServerById(p.serverId);}));
-                    Add(line,Trimmed(IO.GetFileName(file),14,"#A9DFD5"));continue;
+                    Add(line,I18n.Raw(Trimmed(IO.GetFileName(file),14,"#A9DFD5")));continue;
                 }
                 var remove=ActionButton("移出",()=>{
-                    DialogStart("移出「"+IO.GetFileName(file)+"」？","这会影响依赖它的内容。文件将保留在当前实例 game 同级的 removed 子目录。");
+                    DialogStart("移出「"+IO.GetFileName(file)+"」？","这会影响依赖它的内容。文件将保留在当前版本 game 同级的 removed 子目录。");
                     DialogActions(ActionButton("确认移出",()=>change(file,true)),ActionButton("取消",()=>ManageFiles(p,mods),true));
                 });
                 remove.MinWidth=58;remove.Padding=new Thickness(9,6,9,6);Right(line,remove);
                 var state=ActionButton(disabled?"恢复":mods?"停用":"收起",()=>change(file,false));
                 state.MinWidth=58;state.Padding=remove.Padding;state.Margin=new Thickness(5,0,5,0);Right(line,state);
-                var info=Trimmed(IO.GetFileName(file),14,disabled?"#97A9C0":"#E3F1FF");info.VerticalAlignment=VerticalAlignment.Center;Add(line,info);
+                var info=I18n.Raw(Trimmed(IO.GetFileName(file),14,disabled?"#97A9C0":"#E3F1FF"));info.VerticalAlignment=VerticalAlignment.Center;Add(line,info);
             }
             DialogActions(ActionButton("完成",()=>{Dismiss();RefreshShelf();},true));
         }catch{Notice("无法读取文件列表","请检查本机目录内是否有无法访问的文件。");}
@@ -229,43 +229,36 @@ sealed partial class MainWindow {
         if(picker.ShowDialog(this)!=true)return;
         var names=picker.FileNames;
         DialogStart("加入「"+p.name+"」","原件保留，不覆盖同名文件。"+(mods?"模组会执行第三方代码，请确认版本、前置和来源。":"游戏内需手动选用资源包。"));
-        TextLine(Dialog,String.Join("\n",names.Select(f=>IO.GetFileName(f))),14,"#BBDEEF",5);
-        DialogActions(ActionButton("取消",()=>ManageFiles(p,mods)),ActionButton("确认添加",()=>{
+        I18n.Raw(TextLine(Dialog,String.Join("\n",names.Select(f=>IO.GetFileName(f))),14,"#BBDEEF",5));
+        Action reopen=()=>{if(mods&&manageId==p.id){manageProTab="mods";RefreshShelf();}else ManageFiles(p,mods);};
+        DialogActions(ActionButton("取消",reopen),ActionButton("确认添加",()=>{
             Dismiss();
             RunTask("添加本机文件",async ct=>{
                 var progress=UpdateLibrary(ct);var root=GameRoot;
                 await Task.Run(()=>Library.Add(root,p,mods,names,new PackItem[0],progress,ct),ct);
                 report="已加入 "+names.Length+" 个文件。";
-            },false,true,()=>ManageFiles(p,mods));
+            },false,true,()=>{if(mods&&manageId==p.id){manageProTab="mods";RefreshShelf();}else ManageFiles(p,mods);});
         },true));
     }
     void DownloadPage(){
-        Heading("下载","获取游戏、整合包与模组。");
-        Row("Minecraft Java 版","安装原版游戏，或选择 Fabric、Forge 等加载器创建实例。",
-            ActionButton("新建实例",()=>NewGame(false),true));
-        Row("整合包","导入 Modrinth 整合包、ZIP、已有实例或服主清单。服务器整合包可在「多人联机」中同步。",
-            ActionButton("导入",ImportGame,true));
-        Row("模组","向已有实例添加 Modrinth 模组，自动核对前置与版本。",
-            ActionButton("添加模组",ChooseModTarget,true));
-        var note=Copy("模组与整合包可能包含可执行代码，请确认来源可信。",13,"#9FB9D8");
-        note.Margin=new Thickness(0,18,0,0);Add(Body,note);
+        DownloadPagePro();
     }
     void ChooseModTarget(){
         int skipped;
         var all=Library.List(GameRoot,out skipped).Where(g=>!g.archived&&g.Searchable&&!g.handoff).ToArray();
         if(all.Length==0){
-            DialogStart("添加模组","添加模组需要带加载器的实例。可先新建模组实例，或导入已有实例。");
-            DialogActions(ActionButton("取消",Dismiss),ActionButton("新建模组实例",()=>{Dismiss();ConfigureNew(null,true,null);},true));
+            DialogStart("添加模组","添加模组需要带加载器的版本。可先新建模组版本，或导入已有版本。");
+            DialogActions(ActionButton("取消",Dismiss),ActionButton("新建模组版本",()=>{Dismiss();ConfigureNew(null,true,null);},true));
             return;
         }
-        DialogStart("选择实例","选择要添加模组的实例。操作前请退出该实例的游戏。");
+        DialogStart("选择版本","选择要添加模组的版本。操作前请退出该版本的游戏。");
         foreach(var target in all){
             var p=target;
             var line=new DockPanel{Margin=new Thickness(0,6,0,6)};
             var choose=ActionButton("选择",()=>{Dismiss();FindLocal(p);});
             DockPanel.SetDock(choose,Dock.Right);Add(line,choose);
             var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,14,0)};
-            Add(text,Copy(p.name,16,"#F2F7FF",true));
+            Add(text,I18n.Raw(Copy(p.name,16,"#F2F7FF",true)));
             Add(text,Copy(p.Label,13,"#B4CDE7"));
             Add(line,text);Add(Dialog,line);
         }
@@ -289,7 +282,7 @@ sealed partial class MainWindow {
                 TextLine(Dialog,row.Environment+"\n"+row.Credit+" / "+row.Version,13,"#B4D5EE");
             }
             TextLine(Dialog,result.Describe(),13,"#ABDBD1",10);
-            TextLine(Dialog,"本机已有同名同摘要文件会复用。按实例核对文件与加载器。Fabric 另查编号与声明冲突。手动文件、嵌入前置和其他加载器的依赖版本仍需自行核对。不会覆盖或更新手动文件。",14,"#E2E9F5",8);
+            TextLine(Dialog,"本机已有同名同摘要文件会复用。按版本核对文件与加载器。Fabric 另查编号与声明冲突。手动文件、嵌入前置和其他加载器的依赖版本仍需自行核对。不会覆盖或更新手动文件。",14,"#E2E9F5",8);
             DialogActions(ActionButton("取消",()=>ok.TrySetResult(false)),ActionButton("确认下载",()=>ok.TrySetResult(true),true));
             using(ct.Register(()=>ok.TrySetCanceled()))if(!await ok.Task)return;
             Dismiss();ct.ThrowIfCancellationRequested();

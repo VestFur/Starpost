@@ -76,7 +76,7 @@ sealed class Modrinth {
         ct.ThrowIfCancellationRequested();
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create("https://api.modrinth.com/v2/"+endpoint);
-        req.UserAgent="Starpost/3.4.0 (Windows; player mod manager)";
+        req.UserAgent="Starpost/3.5.0 (Windows; player mod manager)";
         req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.CookieContainer=null;
         req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
         req.Timeout=req.ReadWriteTimeout=12000;

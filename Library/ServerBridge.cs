@@ -29,7 +29,7 @@ static partial class Library {
                 r.rules[key]=(Dictionary<string,object>)serializer.DeserializeObject(serializer.Serialize(r.rules[key]));
             if(r.mods.Count>128||r.mods.Keys.Any(f=>!ServerManifest.FileOk(f)))throw new IOException();
             return r;
-        }catch{throw new InvalidDataException("未找到本机受管清单或校验不符，已暂停。请保留该实例并核对原目录。");}
+        }catch{throw new InvalidDataException("未找到本机受管清单或校验不符，已暂停。请保留该版本并核对原目录。");}
     }
     internal static bool ManagedMod(string root,GameProfile p,string file){
         if(p.serverId==null)return false;
@@ -61,7 +61,7 @@ static partial class Library {
     }
     internal static GameProfile ForServer(string root,string id,string mc,string loader){
         int unreadable;var found=List(root,out unreadable).Where(q=>q.serverId==id&&q.mc==mc&&q.loader==loader&&!q.archived).ToArray();
-        Need(found.Length<=1,"本服有多个同版实例，请先归档不再使用的一份。");return found.FirstOrDefault();
+        Need(found.Length<=1,"本服有多个同版版本，请先归档不再使用的一份。");return found.FirstOrDefault();
     }
     // The caller commits after preferences and, if applicable, the signed feed commit.
     internal sealed class ServerChange:IDisposable {
@@ -74,7 +74,7 @@ static partial class Library {
             bool ok=true;
             try{if(!Committed)while(Undo.Count>0){try{Undo.Pop()();}catch{ok=false;}}}
             finally{if(Guard!=null)Guard.Dispose();Guard=null;}
-            Need(ok,"恢复遇到占用，先不要启动。旧文件保留在实例 history，请核对后恢复。");
+            Need(ok,"恢复遇到占用，先不要启动。旧文件保留在版本 history，请核对后恢复。");
         }
     }
     static byte[] ReadList(string file){
@@ -98,7 +98,7 @@ static partial class Library {
         try{
             var p=before??new GameProfile{schema=1,id=Guid.NewGuid().ToString("N"),name=SuggestTitle(Titles(root),server.name),
                 serverId=server.id,mc=pack.Minecraft,loader=pack.Loader};
-            Need(!p.archived&&p.serverId==server.id&&p.mc==pack.Minecraft&&p.loader==pack.Loader,"游戏库实例与本服版本不匹配。");
+            Need(!p.archived&&p.serverId==server.id&&p.mc==pack.Minecraft&&p.loader==pack.Loader,"游戏库版本与本服版本不匹配。");
             Validate(p);tx.Profile=p;
             var dir=Folder(root,p.id);Directory.CreateDirectory(Base(root));
             string mutex=Path.Combine(Base(root),"sync-"+server.id+".lock");Check(mutex);
@@ -109,7 +109,7 @@ static partial class Library {
             string stage=before==null?dir+".new":dir,game=Path.Combine(stage,"game"),mods=Path.Combine(game,"mods");
             string history=Path.Combine(stage,"history",epoch),temp=Path.Combine(history,"incoming");
             if(before==null){
-                Need(!Directory.Exists(dir)&&!Directory.Exists(stage),"新实例路径被占用。");
+                Need(!Directory.Exists(dir)&&!Directory.Exists(stage),"新版本路径被占用。");
                 Check(mods);Directory.CreateDirectory(mods);Directory.CreateDirectory(Path.Combine(game,"resourcepacks"));
                 Write(stage,p);
             }else RequireClosed(root,p);

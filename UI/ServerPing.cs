@@ -114,16 +114,21 @@ static class ServerPing {
         }
         return data;
     }
-    static string Parse(Stream s){
+    static string Parse(Stream s,out string manifestJson){
         var packet=new MemoryStream(Read(s,Var(s)),false);
         if(Var(packet)!=0)throw new InvalidDataException();
         int size=Var(packet);
         if(size!=packet.Length-packet.Position)throw new InvalidDataException();
         var json=new UTF8Encoding(false,true).GetString(Read(packet,size));
+        manifestJson=null;
         var data=new JavaScriptSerializer{RecursionLimit=16,MaxJsonLength=131072}.DeserializeObject(json) as Dictionary<string,object>;
-        object obj,online,max;
+        object obj,online,max,manifest;
         if(data==null||!(data.ContainsKey("version")||data.ContainsKey("players")||data.ContainsKey("description")))
             throw new InvalidDataException();
+        if(data.TryGetValue("starpost:manifest",out manifest)&&manifest!=null){
+            try{manifestJson=new JavaScriptSerializer{RecursionLimit=20,MaxJsonLength=131072}.Serialize(manifest);}
+            catch{manifestJson=null;}
+        }
         var players=data.TryGetValue("players",out obj)?obj as Dictionary<string,object>:null;
         if(players==null||!players.TryGetValue("online",out online)||!(online is int)||(int)online<0)return "在线 · 人数未公开";
         bool limit=players.TryGetValue("max",out max)&&max is int&&(int)max>=0;
@@ -135,7 +140,11 @@ static class ServerPing {
         byte[] b=ip.GetAddressBytes();return b[0]!=0&&b[0]<224&&!ip.Equals(IPAddress.Broadcast);
     }
     public static string Query(string endpoint,CancellationToken ct){
+        string ignored;return QueryWithManifest(endpoint,ct,out ignored);
+    }
+    internal static string QueryWithManifest(string endpoint,CancellationToken ct,out string manifestJson){
         const int budget=4000;
+        manifestJson=null;
         try{
             var m=Regex.Match(endpoint??"",@"\A(?<name>[a-zA-Z0-9][a-zA-Z0-9.\-]{0,252}|\[[0-9a-fA-F:]+\])(?::(?<port>[0-9]{1,5}))?\z");
             if(!m.Success||Uri.CheckHostName(m.Groups["name"].Value)==UriHostNameType.Unknown)throw new InvalidDataException();
@@ -185,7 +194,7 @@ static class ServerPing {
                     Var(send,9);Var(send,1);send.Write(sample,0,sample.Length);
                     var ping=Stopwatch.StartNew();
                     send.WriteTo(link);
-                    string result=Parse(link);
+                    string result=Parse(link,out manifestJson);
                     try{
                         if(Var(link)!=9||Var(link)!=1)throw new InvalidDataException();
                         var pong=Read(link,8);

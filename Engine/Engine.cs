@@ -39,6 +39,7 @@ public static partial class Engine {
     };
     
     static readonly Regex VersionPattern=new Regex(@"\A[0-9]{1,3}(\.[0-9]{1,3}){1,3}\z");
+    static readonly Regex SnapshotPattern=new Regex(@"\A26\.[1-9][0-9]?(?:\.[1-9][0-9]?)?-(?:snapshot-[0-9]{1,3}|pre-[0-9]{1,3}|rc-[0-9]{1,3})\z");
     static void Need(bool yes,string why) { if(!yes)throw new InvalidDataException(why); }
     static Map Json(string text) {
         return (Map)new JavaScriptSerializer{MaxJsonLength=8*1024*1024,RecursionLimit=64}.DeserializeObject(text);
@@ -58,7 +59,7 @@ public static partial class Engine {
         return Path.Combine(dir,path.Replace('/','\\'));
     }
     static string Base(string root,string version) {
-        Need(VersionPattern.IsMatch(version??""),"请选择正式版本号。");
+        Need(VersionPattern.IsMatch(version??"")||SnapshotPattern.IsMatch(version??""),"请选择有效版本号。");
         Need(Environment.Is64BitOperatingSystem && !String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"),"ARM64",StringComparison.OrdinalIgnoreCase),
              "此版需要 Windows x64。");
         Need(!String.IsNullOrWhiteSpace(root) && Path.IsPathRooted(root) && root.IndexOfAny(new[]{';','"','*','?'})<0,
@@ -81,13 +82,13 @@ public static partial class Engine {
         return (to.Host=="bmclapi3.mcsw.io" || to.Host=="bmclapi21.sakura.sld.tw" ||
                 to.Host=="bmclapi22.sakura.sld.tw") && to.AbsolutePath=="/download/"+hash;
     }
-    static void Read(string source,long offset,long limit,CancellationToken ct,Action<Stream,bool> consume,string mirrorHash=null,bool owner=false) {
+    internal static void Read(string source,long offset,long limit,CancellationToken ct,Action<Stream,bool> consume,string mirrorHash=null,bool owner=false) {
         var uri=new Uri(source);
         for(int hop=0;hop<4;hop++) {
             ct.ThrowIfCancellationRequested();
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="Starpost/3.1";req.Timeout=source.StartsWith(Mirror)?12000:45000;req.ReadWriteTimeout=req.Timeout;
-            req.AllowAutoRedirect=false;req.ServicePoint.ConnectionLimit=14;
+            req.UserAgent="Starpost/3.5.0";req.Timeout=source.StartsWith(Mirror)||(CustomMirror.Length>0&&source.StartsWith(CustomMirror))?Math.Min(DownloadTimeoutMs,20000):DownloadTimeoutMs;req.ReadWriteTimeout=req.Timeout;
+            req.AllowAutoRedirect=false;req.ServicePoint.ConnectionLimit=Math.Max(14,DownloadThreads+4);
             if(owner){req.UseDefaultCredentials=false;req.CookieContainer=null;req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);}
             if(offset>0)req.AddRange(offset);
             using(ct.Register(req.Abort))
@@ -112,7 +113,7 @@ public static partial class Engine {
         }
         throw new IOException("下载跳转过多。");
     }
-    static void Copy(Stream input,Stream output,long max,CancellationToken ct) {
+    internal static void Copy(Stream input,Stream output,long max,CancellationToken ct) {
         byte[] buffer=new byte[65536];
         for(;;) {
             ct.ThrowIfCancellationRequested();
@@ -129,9 +130,10 @@ public static partial class Engine {
         }
     }
     static string Release(Map manifest,string version) {
-        Need(VersionPattern.IsMatch(version??""),"官方版本号格式异常。");
-        var row=((object[])manifest["versions"]).Cast<Map>().SingleOrDefault(r=>(string)r["id"]==version && (string)r["type"]=="release");
-        Need(row!=null,"未列入 Mojang 正式版。");
+        bool snapshot=SnapshotPattern.IsMatch(version??"");
+        Need(VersionPattern.IsMatch(version??"")||snapshot,"官方版本号格式异常。");
+        var row=((object[])manifest["versions"]).Cast<Map>().SingleOrDefault(r=>(string)r["id"]==version && (string)r["type"]==(snapshot?"snapshot":"release"));
+        Need(row!=null,snapshot?"未列入 Mojang 快照列表。":"未列入 Mojang 正式版。");
         string hash=(string)row["sha1"];
         Need(Regex.IsMatch(hash,@"\A[0-9a-f]{40}\z") && (string)row["url"]==Meta+"v1/packages/"+hash+"/"+version+".json","版本信息来源异常。");
         return hash;
@@ -158,8 +160,8 @@ public static partial class Engine {
         }
         public void Route(string channel,string path) {
             if(channel=="official" || Size<=0 || Hash.Length!=40)return;
-            Alternate=Mirror+path;
-            PreferMirror=channel=="bmclapi";
+            Alternate=(channel=="custom"&&CustomMirror.Length>0?CustomMirror:Mirror)+path;
+            PreferMirror=channel=="bmclapi"||channel=="custom";
         }
         bool Matches(string file){
             if(!Good(file,Size,Hash)||(Second!=null&&!Good(file,Size,Second)))return false;
@@ -226,12 +228,13 @@ public static partial class Engine {
                 ct.ThrowIfCancellationRequested();Commit(temp);return;
             }
             string failure="校验不符";
-            for(int i=0;i<3;i++) {
+            int attempts=1+DownloadRetries;
+            for(int i=0;i<attempts;i++) {
                 ct.ThrowIfCancellationRequested();
                 try {
                     long start=File.Exists(temp)?new FileInfo(temp).Length:0;
-                    if(start>=max || i==2)start=0;
-                    bool alternate=Alternate!=null && i==(PreferMirror?0:1);
+                    if(start>=max || i==attempts-1)start=0;
+                    bool alternate=Alternate!=null && (PreferMirror ? i%2==0 : i%2==1);
                     if(i>0 && Alternate!=null && Switched!=null)Switched(alternate);
                     Read(alternate?Alternate:Url,start,max,ct,(body,append)=>{
                         using(var file=new FileStream(temp,append?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.None))
@@ -251,7 +254,7 @@ public static partial class Engine {
                     }else if(ex is InvalidDataException)failure="来源、长度或格式不符";
                     else if(ex is IOException)failure=ex.Message=="校验失败。"?"摘要不符":"读写失败";
                     else failure=ex.GetType().Name;
-                    if(i>=2 || (!(ex is WebException) && !(ex is IOException) && !(ex is InvalidDataException)))break;
+                    if(i>=attempts-1 || (!(ex is WebException) && !(ex is IOException) && !(ex is InvalidDataException)))break;
                     ct.WaitHandle.WaitOne(400*(i+1));
                 }
             }
@@ -290,7 +293,11 @@ public static partial class Engine {
         public Review Repair;
         public bool Library,DeferMusic;
         public int Deferred,Heap=3072;
+        public List<string> ExtraJvm=new List<string>(),ExtraGame=new List<string>();
+        public int WindowWidth,WindowHeight;public bool Fullscreen;
+        public string WindowTitle="",AutoJoin="";
         public GameProfile Local;
+        public bool JavaPinned;
         public ForgePin Forge;
         public string LaunchVersion;
         public List<string> LoaderGame=new List<string>();
@@ -374,8 +381,9 @@ public static partial class Engine {
             string path=Child(Root,"versions/"+Version+"/official.json");
             new Item(path,Meta+"v1/packages/"+h+"/"+Version+".json",h,0).Ensure(ct,online);
             Map v=Json(File.ReadAllText(path));
-            Need((string)v["id"]==Version && (string)v["type"]=="release" && (string)v["mainClass"]==Main &&
-                 (int)((Map)v["javaVersion"])["majorVersion"]==Major,"该正式版需要不同的 Java 运行环境，未安装。");
+            bool snapshot=SnapshotPattern.IsMatch(Version);
+            Need((string)v["id"]==Version && (string)v["type"]==(snapshot?"snapshot":"release") && (string)v["mainClass"]==Main &&
+                 (int)((Map)v["javaVersion"])["majorVersion"]==Major,"该版本需要不同的 Java 运行环境，未安装。");
             var jvm=((object[])((Map)v["arguments"])["jvm"]).OfType<string>().ToList();
             LegacyUnsafe=jvm.Contains("--sun-misc-unsafe-memory-access=allow");
             FlatNatives=jvm.Contains("-Djava.library.path=$"+"{natives_directory}");
@@ -397,7 +405,7 @@ public static partial class Engine {
             var log=(Map)((Map)((Map)v["logging"])["client"])["file"];
             LogFile=Artifact(Log,Data+log["sha1"]+"/"+log["id"],log);
             var a=(Map)v["assetIndex"];Index=(string)a["id"];
-            Need(Regex.IsMatch(Index,@"\A[0-9]+\z"),"不支持此资源索引。");
+            Need(Regex.IsMatch(Index,@"\A[0-9]+(?:\.[0-9]+)*\z"),"不支持此资源索引。");
             string idx=Child(Assets,"indexes/"+Index+".json");
             Artifact(idx,Meta+"v1/packages/"+a["sha1"]+"/"+Index+".json",a).Ensure(ct,online);
             var seen=new HashSet<string>();
@@ -447,11 +455,11 @@ public static partial class Engine {
             if(Directory.Exists(dir))foreach(string f in Directory.EnumerateFileSystemEntries(dir)) {
                 if(!Hosted&&File.Exists(f)&&f.EndsWith(".part",StringComparison.OrdinalIgnoreCase))continue;
                 if(Hosted&&SideNote(f))continue;
-                Need(expected.Contains(f),Hosted?"本服整合包里有额外文件："+Path.GetFileName(f)+"。请先移出，未删除文件。":"优化实例发现额外文件。请先移出 mods 或选择原版。");
+                Need(expected.Contains(f),Hosted?"本服整合包里有额外文件："+Path.GetFileName(f)+"。请先移出，未删除文件。":"优化版本发现额外文件。请先移出 mods 或选择原版。");
             }
         }
         public void Runtime(CancellationToken ct,bool online) {
-            if(Local!=null){VerifyLocal(Local);return;}
+            if(Local!=null){VerifyLocal(Local,JavaPinned);return;}
             string path=Child(Root,Major==25?"runtime/temurin25.zip":RuntimeBase+".zip");
             new Item(path,RuntimeUrl,RuntimeHash,RuntimeSize).Ensure(ct,online);
             using(var archive=ZipFile.OpenRead(path)) {
@@ -505,7 +513,7 @@ public static partial class Engine {
         Need(plain || (Regex.IsMatch(data.Digest??"",@"\A[0-9a-f]{64}\z") &&
             (displayOnly || ServerManifest.Trusted(data))),"请重新核对服主清单，无法凭历史摘要安装或启动。");
         Need((data.Loader=="" && data.Count==0 && data.Pack==null) ||
-            (data.Loader=="0.20.1" && data.Count>0 && data.Count<=64 && Releases.ContainsKey(data.Minecraft)),
+            (data.Loader=="0.20.1" && data.Count>0 && data.Count<=128 && Releases.ContainsKey(data.Minecraft)),
             "不支持此游戏与 Fabric 组合，未跳过必需模组。");
         var p=new Plan(root,data.Minecraft,false);
         if(!displayOnly&&!plain){
@@ -534,22 +542,32 @@ public static partial class Engine {
         p.PackId=id+"-"+data.Digest+"-"+data.Loader+"-"+data.Count;
         return p;
     }
+    public sealed class ServerPreview {
+        public string Message;
+        public int Required,Good,Reuse,Download,Prior;
+        public long DownloadBytes,ReuseBytes,PriorBytes;
+    }
     public static string PreviewServer(string root,string serverId,ServerPack pack){
+        return InspectServerPreview(root,serverId,pack).Message;
+    }
+    public static ServerPreview InspectServerPreview(string root,string serverId,ServerPack pack){
         var p=ServerPlan(root,serverId,pack,false,true);
         if(p.Fabric)p.FabricProfile();
         int good=0,reuse=0,changed=0,download=0,prior=0;
         var needed=new List<string>();
-        long bytes=0;
+        long bytes=0,reuseBytes=0,priorBytes=0;
         foreach(var item in p.Mods){
             if(item.Valid()){good++;continue;}
             needed.Add(Path.GetFileName(item.FileName));
             if(File.Exists(item.FileName))changed++;
-            if(item.Reusable())reuse++;
+            if(item.Reusable()){reuse++;reuseBytes+=item.Size;}
             else {download++;bytes+=item.Size;}
         }
         if(p.Last!=null&&Directory.Exists(p.Last)){
             var current=new HashSet<string>(p.Mods.Select(x=>Path.GetFileName(x.FileName)),StringComparer.OrdinalIgnoreCase);
-            prior=Directory.GetFiles(p.Last,"*.jar").Count(x=>!current.Contains(Path.GetFileName(x)));
+            var previous=Directory.GetFiles(p.Last,"*.jar").Where(x=>!current.Contains(Path.GetFileName(x))).ToArray();
+            prior=previous.Length;
+            foreach(var file in previous)priorBytes+=new FileInfo(file).Length;
         }
         var msg=new StringBuilder();
         msg.Append(p.Version).Append(p.Fabric?" · Fabric 0.20.1":" · 原版");
@@ -557,9 +575,11 @@ public static partial class Engine {
         if(needed.Count>0)msg.Append("\n待补齐或修复 ").Append(String.Join("、",needed.Take(3))).Append(needed.Count>3?" 等 "+needed.Count+" 项。":"。");
         if(changed>0)msg.AppendFormat("\n{0} 个同名文件有改动。仅本版已登记的受管文件可确认备份后修复。",changed);
         if(prior>0)msg.AppendFormat("\n前一组 {0} 个文件不随本组加载，留在原目录。",prior);
+        var result=new ServerPreview{Required=p.Required,Good=good,Reuse=reuse,Download=download,Prior=prior,DownloadBytes=bytes,ReuseBytes=reuseBytes,PriorBytes=priorBytes};
         try{p.Repair=Inspect(p);ApplyReview(p);p.CheckMods();}catch(InvalidDataException ex){msg.Append("\n").Append(ex.Message);}
         msg.Append("\n本体和运行环境另行校验。存档、配置和个人目录保留。");
-        return msg.ToString();
+        result.Message=msg.ToString();
+        return result;
     }
     public static bool ReadyServer(string root,string serverId,ServerPack pack) {
         try {
@@ -586,7 +606,7 @@ public static partial class Engine {
         if(progress==null)progress=(s,i)=>{};
         ct.ThrowIfCancellationRequested();
         var p=ServerPlan(root,serverId,pack,false);
-        Need(channel=="official" || channel=="bmclapi" || channel=="auto","请选择有效的下载渠道。");
+        Need(channel=="official" || channel=="bmclapi" || channel=="auto" || channel=="custom","请选择有效的下载渠道。");
         p.Source=channel;p.DeferMusic=deferMusic;p.Repair=review;
         try {
             using(Lock(p.Root)) {
@@ -639,7 +659,7 @@ public static partial class Engine {
                 ServerManifest.RawStamp(File.ReadAllBytes(item.source))==sourceHash,changed);
         }
         var names=Directory.GetFileSystemEntries(p.ModDir).Where(f=>!SideNote(f)).OrderBy(x=>x,StringComparer.Ordinal).ToArray();
-        Need(names.Length==item.count&&names.Length>=1&&names.Length<=64,changed);
+        Need(names.Length==item.count&&names.Length>=1&&names.Length<=128,changed);
         var hashes=new List<string>();
         foreach(var file in names){
             ct.ThrowIfCancellationRequested();Plan.Ordinary(file);
@@ -744,16 +764,16 @@ public static partial class Engine {
         long total=all.Sum(i=>i.Size),done=0;
         int files=0,last=5;object gate=new object();
         bool switched=false;
-        progress(p.Source=="official"?"从官方源校验游戏、库和资源":"校验游戏、库和资源 · 官方 / BMCLAPI",5);
+        progress(p.Source=="official"?"从官方源校验游戏、库和资源":p.Source=="bmclapi"?"校验游戏、库和资源 · 官方 / BMCLAPI":p.Source=="custom"?"校验游戏、库和资源 · 官方 / 自定义镜像":"校验游戏、库和资源 · 官方 / 自动回退",5);
         var failed=new List<string>();int checkedOk=0,reused=0,missingMusic=0;
         var lastSignal=System.Diagnostics.Stopwatch.StartNew();
         foreach(var j in p.Jars)j.GroupName=j.FileName==p.Client?"游戏本体":"游戏库";
         foreach(var j in p.Mods)j.GroupName="模组";
         p.LogFile.GroupName="日志配置";
-        Parallel.ForEach(all,new ParallelOptions{MaxDegreeOfParallelism=8,CancellationToken=ct},item=>{
+        Parallel.ForEach(all,new ParallelOptions{MaxDegreeOfParallelism=DownloadThreads,CancellationToken=ct},item=>{
             item.Switched=mirror=>{
                 lock(gate)if(!switched) {
-                    switched=true;progress(mirror?"部分文件改用 BMCLAPI，仍按官方摘要校验":"部分文件已回退官方源",last);
+                    switched=true;progress(mirror?"部分文件改用 "+MirrorLabel(p.Source)+"，仍按官方摘要校验":"部分文件已回退官方源",last);
                 }
             };
             string err=null;
@@ -805,7 +825,7 @@ public static partial class Engine {
         WriteAtomic(p.Marker+".part",p.Marker);
         if(p.Hosted){Plan.Ordinary(p.Marker+".pending");if(File.Exists(p.Marker+".pending"))File.Delete(p.Marker+".pending");}
     }
-    static string Server(string input) {
+    internal static string Server(string input) {
         if(String.IsNullOrWhiteSpace(input))return "";
         var match=Regex.Match(input,@"\A(?<host>[a-zA-Z0-9][a-zA-Z0-9.\-]{0,252}|\[[0-9a-fA-F:]+\])(?::(?<port>[0-9]{1,5}))?\z");
         string host=match.Groups["host"].Value;
@@ -828,13 +848,15 @@ public static partial class Engine {
             "-Djna.tmpdir="+(p.FlatNatives?p.Native:Child(p.Native,"jna")),
             "-Dorg.lwjgl.system.SharedLibraryExtractPath="+(p.FlatNatives?p.Native:Child(p.Native,"lwjgl")),
             "-Dio.netty.native.workdir="+(p.FlatNatives?p.Native:Child(p.Native,"netty")),
-            "-Dminecraft.launcher.brand=Starpost","-Dminecraft.launcher.version=3.4.0",
+            "-Dminecraft.launcher.brand=Starpost","-Dminecraft.launcher.version=3.5.0",
             "-Dlog4j.configurationFile="+new Uri(p.Log).AbsoluteUri};
         if(p.LegacyUnsafe)a.Add("--sun-misc-unsafe-memory-access=allow");
         else if(p.Major==25)a.AddRange(new[]{"-XX:StackShadowPages=32","--add-exports","java.base/jdk.internal.misc=ALL-UNNAMED"});
         if(p.Library)a.AddRange(p.FabricArgs);
         else if(p.Fabric)a.AddRange(new[]{"-XX:+UnlockDiagnosticVMOptions","-XX:-UseBASE64Intrinsics","-DFabricMcEmu= net.minecraft.client.main.Main "});
         if(p.Hosted && p.Fabric)a.Add("-Dfabric.modsFolder="+p.ModDir);
+        if(!String.IsNullOrEmpty(p.WindowTitle))a.Add(TitleAgentArgument(p.WindowTitle));
+        a.AddRange(p.ExtraJvm);
         a.Add("-cp");a.Add(String.Join(";",p.Jars.Select(j=>j.FileName)));
         a.Add(p.Forge!=null?ForgeMain:p.Fabric?(p.Library&&p.Loader.StartsWith("quilt-",StringComparison.Ordinal)?QuiltKnot:Knot):Main);
         return a;
@@ -842,11 +864,43 @@ public static partial class Engine {
     public static Process Launch(string root,string version,bool optimized,string address,GameAccount account) {
         return Start(new Plan(root,version,optimized),address,account);
     }
-    static Process Start(Plan p,string address,GameAccount account) {
+    static string EnsureTitleAgent(){
+        using(var res=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Starpost.TitleAgent.jar")){
+            Need(res!=null,"标题代理组件缺失，请修复安装。");
+            byte[] data;
+            using(var ms=new MemoryStream()){
+                byte[] buf=new byte[8192];int n;while((n=res.Read(buf,0,buf.Length))>0){Need(ms.Length+n<=2097152,"标题代理组件过大。");ms.Write(buf,0,n);}data=ms.ToArray();
+            }
+            Need(data.Length>0,"标题代理组件为空。");
+            string hash;using(var sha=SHA256.Create())hash=Hex(sha.ComputeHash(data));
+            string dir=Environment.GetEnvironmentVariable("STARPOST_AGENT_HOME");
+            if(String.IsNullOrEmpty(dir))dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Starpost","support");
+            Directory.CreateDirectory(dir);Plan.Ordinary(dir);
+            string path=Path.Combine(dir,"title-agent-"+hash.Substring(0,16)+".jar");
+            if(Good(path,data.Length,hash))return path;
+            string temp=path+"."+Guid.NewGuid().ToString("N")+".part";
+            try{
+                File.WriteAllBytes(temp,data);
+                try{if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);}catch(IOException){if(!Good(path,data.Length,hash))throw;}
+            }finally{if(File.Exists(temp))File.Delete(temp);}
+            Need(Good(path,data.Length,hash),"标题代理文件未能写入。");return path;
+        }
+    }
+    internal static string TitleAgentArgument(string title){
+        Need(!String.IsNullOrEmpty(title)&&title.Length<=64&&!title.Any(c=>Char.IsControl(c)||Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format),"窗口标题最多 64 个可见字符。");
+        return "-javaagent:"+EnsureTitleAgent()+"="+Convert.ToBase64String(Encoding.UTF8.GetBytes(title));
+    }
+    internal static string ResolveServer(string address,string autoJoin,string version){
         string server=Server(address);
+        if(server.Length==0&&!String.IsNullOrEmpty(autoJoin)){Need(QuickPlaySupported(version),"自动进入服务器需要 Minecraft 1.20 或更新版本。");server=Server(autoJoin);}
+        return server;
+    }
+    static Process Start(Plan p,string address,GameAccount account) {
+        string server=ResolveServer(address,p.AutoJoin,p.Version);
+        bool thirdParty=account!=null&&account.ThirdParty;
         Need(account!=null && account.Current && !String.IsNullOrEmpty(account.AccessToken) &&
              Regex.IsMatch(account.Name??"",@"\A\w{1,16}\z") && Regex.IsMatch(account.Uuid??"",@"\A[0-9a-fA-F]{32}\z")
-             && !String.IsNullOrWhiteSpace(account.ClientId),"请先完成正版账号登录。");
+             && (thirdParty || !String.IsNullOrWhiteSpace(account.ClientId)),"请先完成账号登录。");
         try {
             using(Lock(p.Root)) {
                 Need(Installed(p),"请先安装或修复本版本。");
@@ -855,12 +909,18 @@ public static partial class Engine {
                     if(!p.Library||!p.DeferMusic||!f.Music||File.Exists(f.FileName))f.Ensure(CancellationToken.None,false);
                 if(p.Forge!=null)LoadForge(p);
                 var args=VM(p);
+                if(thirdParty)args.Insert(0,"-javaagent:"+account.AuthlibPath+"="+account.ThirdPartyUrl);
                 args.AddRange(new[]{"--username",account.Name,"--version",p.LaunchVersion??p.Version,"--gameDir",p.Game,
                     "--assetsDir",p.Assets,"--assetIndex",p.Index,"--uuid",account.Uuid,
-                    "--accessToken",account.AccessToken,"--clientId",account.ClientId,
-                    "--xuid",account.Xuid??"","--versionType","release"});
+                    "--accessToken",account.AccessToken});
+                if(!thirdParty)args.AddRange(new[]{"--clientId",account.ClientId,"--xuid",account.Xuid??""});
+                args.Add("--versionType");args.Add("release");
                 args.AddRange(p.LoaderGame);
-                if(p.Library && p.Major<=21)args.AddRange(new[]{"--userType","msa"});
+                if(thirdParty)args.AddRange(new[]{"--userType","mojang"});
+                else if(p.Library && p.Major<=21)args.AddRange(new[]{"--userType","msa"});
+                if(p.WindowWidth>0)args.AddRange(new[]{"--width",p.WindowWidth.ToString(),"--height",p.WindowHeight.ToString()});
+                if(p.Fullscreen)args.Add("--fullscreen");
+                args.AddRange(p.ExtraGame);
                 if(server.Length>0)args.AddRange(new[]{"--quickPlayMultiplayer",server});
                 var info=new ProcessStartInfo(p.Java,String.Join(" ",args.Select(Quote))) {
                     UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=p.Game

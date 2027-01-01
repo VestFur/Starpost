@@ -3,22 +3,28 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Starpost {
 sealed partial class MainWindow {
     bool guideFromAbout;
     static SolidColorBrush Ink(string hex){
-        var b=(SolidColorBrush)new BrushConverter().ConvertFromString(hex);b.Freeze();return b;
+        if(String.Equals(hex,"#FFCF77",StringComparison.OrdinalIgnoreCase)||String.Equals(hex,"#FCD68B",StringComparison.OrdinalIgnoreCase))
+            return Appearance.Light?Palette.AccentDeep():Palette.Accent();
+        if(Appearance.Light && String.Equals(hex,"#FCD68B",StringComparison.OrdinalIgnoreCase))return Palette.AccentDeep();
+        var b=(SolidColorBrush)new BrushConverter().ConvertFromString(Appearance.Map(hex));b.Freeze();return b;
     }
     static TextBlock Copy(string text,double size,string fg,bool bold=false){
-        return new TextBlock{Text=text,FontSize=size,LineHeight=size*1.55,Foreground=Ink(fg),
+        return Copy(text,size,Ink(fg),bold);
+    }
+    static TextBlock Copy(string text,double size,Brush fg,bool bold=false){
+        return new TextBlock{Text=text,FontSize=size,LineHeight=size*1.55,Foreground=fg,
             FontWeight=bold?FontWeights.Bold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap};
     }
     Button ActionButton(string label,Action action,bool gold=false){
-        var b=new Button{Content=label,VerticalAlignment=VerticalAlignment.Center,MinWidth=95};
-        if(gold)b.Style=(Style)view.Resources["Gold"];
-        b.Click+=(s,e)=>action();
+        var b=DsButton(label,action,gold?"primary":"secondary");
+        b.MinWidth=95;
         return b;
     }
     static void Add(Panel panel,UIElement child){panel.Children.Add(child);}
@@ -26,20 +32,18 @@ sealed partial class MainWindow {
     StackPanel Dialog {get{return UI<StackPanel>("Dialog");}}
     bool OverlayVisible {get{return UI<Grid>("Overlay").Visibility==Visibility.Visible||UI<Grid>("PlanOverlay").Visibility==Visibility.Visible;}}
     void Heading(string title,string caption){
-        Body.Children.Clear();
-        var text=Copy(title,32,"#FFFCF3",true);text.Margin=new Thickness(0,0,0,6);Add(Body,text);
-        text=Copy(caption,15,"#B9CCE8");text.Margin=new Thickness(0,0,0,26);Add(Body,text);
+        BeginPage(title,caption);
     }
     void Section(string title){
         var text=Copy(title,14,"#8FC8E2",true);text.Margin=new Thickness(0,22,0,2);Add(Body,text);
     }
-    void Row(string title,string detail,UIElement action=null){
-        var line=new Border{BorderThickness=new Thickness(0,1,0,0),BorderBrush=Ink("#354462"),Padding=new Thickness(0,19,0,19)};
+    void Row(string title,string detail,UIElement action=null,bool rawTitle=false){
+        var line=new Border{BorderThickness=new Thickness(0,0,0,1),BorderBrush=Palette.Border(),Padding=new Thickness(2,14,2,14)};
         var row=new DockPanel{LastChildFill=true};line.Child=row;
         if(action!=null){DockPanel.SetDock(action,Dock.Right);Add(row,action);}
         var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,16,0)};
-        Add(text,Copy(title,17,"#F6F8FF",true));
-        var note=Copy(detail,14,"#C3D0E8");note.Margin=new Thickness(0,4,0,0);
+        var titleBlock=HomeText(title,15,Palette.Text(),true);if(rawTitle)I18n.Raw(titleBlock);Add(text,titleBlock);
+        var note=HomeText(detail,13,Palette.Muted());note.Margin=new Thickness(0,4,0,0);
         Add(text,note);Add(row,text);Add(Body,line);
     }
     void Details(){
@@ -57,9 +61,10 @@ sealed partial class MainWindow {
             back.HorizontalAlignment=HorizontalAlignment.Left;back.Margin=new Thickness(0,0,0,16);Add(Body,back);
             Row("确认游戏版本","按服主通知核对 Minecraft 版本、加载器与整合包。");
             Row("同步整合包","在多人联机选择服务器，核对内容与变更后同步。");
-            Row("开始游戏","在开始游戏选择实例。正版验证服务器需登录微软账户；离线账户仅用于允许的服务器。");
+            Row("开始游戏","在开始游戏选择版本。正版验证服务器需登录微软账户；离线账户仅用于允许的服务器。");
             return;
         }
+        if(tab==2){SettingsCenterPro();return;}
         Heading("设置","管理下载渠道、游戏目录与本机数据。");
         Section("下载");
         Row("下载渠道   ·   "+ChannelName,"用于可校验的游戏资源与依赖库。国内镜像由 BMCLAPI / bangbang93 提供；账户登录不使用镜像。",
@@ -113,16 +118,22 @@ sealed partial class MainWindow {
         catch{prefs.follow=before;prefs.optimized=old;Notice("未保存","请检查本地文件夹是否可写。");return;}
         report="";ready=false;RefreshUI();ReadStateLater();
     }
+    IInputElement focusBeforeDialog;
     void DialogStart(string title,string text){
+        if(!OverlayVisible)focusBeforeDialog=Keyboard.FocusedElement;
         ShowUI("Overlay",true);Dialog.Children.Clear();
+        var footer=UI<StackPanel>("DialogFooter");if(footer!=null)footer.Children.Clear();
         UI<ScrollViewer>("DialogScroll").ScrollToTop();
         UI<Grid>("Header").IsEnabled=false;UI<Grid>("PlayView").IsEnabled=false;UI<Grid>("LibraryView").IsEnabled=false;UI<Border>("ContentView").IsEnabled=false;
-        Add(Dialog,Copy(title,23,"#FFFAF0",true));
-        var b=Copy(text,15,"#CADAF0");b.Margin=new Thickness(0,12,0,8);Add(Dialog,b);
+        Add(Dialog,HomeText(title,21,Palette.Text(),true));
+        var b=HomeText(text,14,Palette.Muted());b.Margin=new Thickness(0,10,0,8);Add(Dialog,b);
     }
     void DialogActions(params Button[] actions){
-        var panel=new WrapPanel{Margin=new Thickness(0,18,0,0),HorizontalAlignment=HorizontalAlignment.Right};
-        foreach(var b in actions){b.Margin=new Thickness(9,0,0,0);Add(panel,b);}Add(Dialog,panel);
+        var footer=UI<StackPanel>("DialogFooter");footer.Children.Clear();
+        var panel=new WrapPanel{Margin=new Thickness(0,4,0,0),HorizontalAlignment=HorizontalAlignment.Right};
+        footer.Children.Add(panel);
+        foreach(var b in actions){b.Margin=new Thickness(9,4,0,4);Add(panel,b);}
+        I18n.Apply(view);
         for(FrameworkElement control=Dialog;control!=null&&control!=view;control=VisualTreeHelper.GetParent(control) as FrameworkElement)
             control.InvalidateMeasure();
         view.InvalidateMeasure();
@@ -133,7 +144,10 @@ sealed partial class MainWindow {
         ShowUI("PlanOverlay",false);
         foreach(var panel in new[]{"PlanHeader","PlanBody","PlanFooter"})UI<StackPanel>(panel).Children.Clear();
         Dialog.Children.Clear();ShowUI("Overlay",false);
+        var dialogFooter=UI<StackPanel>("DialogFooter");if(dialogFooter!=null)dialogFooter.Children.Clear();
         UI<Grid>("Header").IsEnabled=true;UI<Grid>("PlayView").IsEnabled=true;UI<Grid>("LibraryView").IsEnabled=true;UI<Border>("ContentView").IsEnabled=true;
+        if(focusBeforeDialog!=null&&!OverlayVisible){var target=focusBeforeDialog as FrameworkElement;focusBeforeDialog=null;if(target!=null&&target.IsVisible&&target.IsEnabled)Dispatcher.BeginInvoke(new Action(()=>{try{target.Focus();}catch{}}));}
+        if(updateReadyPromptPending&&!updateClosed&&verifiedUpdate!=null&&verifiedInstallerPath!=null&&File.Exists(verifiedInstallerPath)){updateReadyPromptPending=false;ShowVerifiedDialog(verifiedUpdate,verifiedInstallerPath);}
     }
     void Notice(string title,string text){
         DialogStart(title,text);DialogActions(ActionButton("关闭",Dismiss,true));

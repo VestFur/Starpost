@@ -34,7 +34,7 @@ public static partial class ServerManifest {
             Match(release,"[A-Za-z0-9_.-]{1,40}"),"不支持该游戏版本、加载器或发布号。请向服主核对。");
         string owner=obj.ContainsKey("ownerOrigin")?ValidateOwner(origin,release,source,"station.json"):null;
         var rows=(object[])obj["mods"];
-        Need(rows.Length>0&&rows.Length<=64,"每份服主清单只能包含 1 至 64 项。");
+        Need(rows.Length>0&&rows.Length<=128,"每份服主清单只能包含 1 至 128 项。");
         var projects=new HashSet<string>();var files=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list=new List<PackItem>();
         foreach(Map m in rows){
@@ -95,9 +95,9 @@ public static partial class ServerManifest {
     }
     static ServerPack Seal(ServerPack pack,string owner,byte[] previous){
         var chosen=pack.Items.Where(x=>x.Selected).OrderBy(x=>x.Project,StringComparer.Ordinal).ToArray();
-        Need(chosen.Length>0&&chosen.Length<=64&&chosen.Sum(x=>(long)x.Size)<=536870912&&
+        Need(chosen.Length>0&&chosen.Length<=128&&chosen.Sum(x=>(long)x.Size)<=1073741824&&
             chosen.Select(x=>x.File).Distinct(StringComparer.OrdinalIgnoreCase).Count()==chosen.Length,
-            "同名模组或超出 64 项、512 MiB 的限制。请减少自选项目。");
+            "同名模组或超出 128 项、1 GiB 的限制。请减少自选项目。");
         string binding;
         using(var h=SHA256.Create())binding=BitConverter.ToString(h.ComputeHash(previous)).Replace("-","");
         var files=chosen.Select(x=>new{provides=x.Provides,conflicts=x.Conflicts,breaks=x.Breaks,path="mods/"+x.File,downloads=new[]{x.Url},fileSize=x.Size,

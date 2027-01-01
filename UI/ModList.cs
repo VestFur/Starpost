@@ -56,7 +56,7 @@ sealed partial class MainWindow {
         Action count=()=>{
             totals.Text="本机自选   "+draft.Count(x=>x.active)+" 项启用     "+draft.Count(x=>!x.active)+" 项停用";
             totals.VerticalAlignment=VerticalAlignment.Center;
-            tip.Text=library?"确认后加入当前实例。已安装的文件在实例「模组」中管理。":"只改本服。下一步核对必需前置、冲突和文件，确认前不会下载 JAR。";
+            tip.Text=library?"确认后加入当前版本。已安装的文件在版本「模组」中管理。":"只改本服。下一步核对必需前置、冲突和文件，确认前不会下载 JAR。";
         };
         render=()=>{
             if(done.Task.IsCompleted||ct.IsCancellationRequested)return;
@@ -71,7 +71,7 @@ sealed partial class MainWindow {
                     bool same=entry.game==host.Minecraft&&entry.loader==host.Loader;
                     var toggle=ActionButton(entry.active?"停用":"启用",()=>{entry.active=!entry.active;render();});
                     toggle.IsEnabled=same||entry.active;Right(row,toggle);
-                    Add(row,Trimmed(entry.name,17,"#F5F7FF",true));Add(col,row);
+                    Add(row,I18n.Raw(Trimmed(entry.name,17,"#F5F7FF",true)));Add(col,row);
                     Add(col,Copy((entry.active?"已选":"已停用")+"   ·   "+entry.game+"   ·   Modrinth  "+entry.id+" / "+entry.version+
                         (same?"":"   ·   版本不同，请停用后重新搜索"),13,same?"#A5D9D5":"#FFCB94"));
                 }
@@ -87,7 +87,7 @@ sealed partial class MainWindow {
                 });
                 add.IsEnabled=!current&&entry.Reason==null&&(prev!=null||draft.Count<32);
                 add.Foreground=Ink(add.IsEnabled?"#97F3CF":"#C2CDE1");add.Background=Ink(add.IsEnabled?"#185044":"#3B4C65");Right(row,add);
-                Add(row,Trimmed(entry.Name,18,"#F6FAFF",true));Add(col,row);
+                Add(row,I18n.Raw(Trimmed(entry.Name,18,"#F6FAFF",true)));Add(col,row);
                 Add(col,Copy((entry.Mode??"未核实")+"   ·   "+(entry.Number??"无匹配版本")+"   ·   "+entry.Author,14,"#AFD5EC"));
                 var source=Trimmed("Modrinth   ·   "+entry.Id+(entry.Version==null?"":"   /   "+entry.Version),13,"#AFCDDF");
                 source.ToolTip="https://modrinth.com/mod/"+entry.Id+(entry.Version==null?"":"/version/"+entry.Version);

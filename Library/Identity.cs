@@ -9,12 +9,15 @@ namespace Starpost {
 sealed partial class GameProfile {
     public string memo {get;set;}
     public string thumbnail {get;set;}
+    public string category {get;set;}
+    public bool favorite {get;set;}
 }
 static partial class Library {
     static void CheckDetails(GameProfile p){
         Need(p.memo==null||p.memo.Length<=72&&!p.memo.Any(c=>Char.IsControl(c)||Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format),
             "备注最多 72 个可见字符。");
         Need(p.thumbnail==null||Regex.IsMatch(p.thumbnail,@"\A[a-f0-9]{64}\z"),"图标信息不完整。");
+        Need(p.category==null||p.category.Length<=24&&!p.category.Any(c=>Char.IsControl(c)||Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format),"分类最多 24 个可见字符。");
     }
     static string CleanTitle(string text,int limit){
         text=(text??"").Trim();
@@ -29,16 +32,16 @@ static partial class Library {
     }
     internal static string SuggestTitle(HashSet<string> titles,string stem,string suffix=null){
         for(int n=0;n<32;n++){
-            string ending=String.IsNullOrEmpty(suffix)?"":" · "+suffix;
+            string ending=String.IsNullOrEmpty(suffix)?"":"-"+suffix;
             string candidate=CleanTitle(stem,48-ending.Length)+ending;
             if(!titles.Contains(CanonicalTitle(candidate)))return candidate;
             suffix=Guid.NewGuid().ToString("N").Substring(0,4).ToUpperInvariant();
         }
-        throw new InvalidDataException("请手动填写一个不同的实例名称。");
+        throw new InvalidDataException("请手动填写一个不同的版本名称。");
     }
     internal static void CheckTitle(string root,GameProfile p,GameProfile current=null){
         if(current!=null&&p.name==current.name)return;
-        Need(!Titles(root,current==null?null:current.id).Contains(CanonicalTitle(p.name)),"已有同名实例（包括归档）。请换个名称。");
+        Need(!Titles(root,current==null?null:current.id).Contains(CanonicalTitle(p.name)),"已有同名版本（包括归档）。请换个名称。");
     }
     static string IconHash(byte[] bytes){
         using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
@@ -63,8 +66,12 @@ static partial class Library {
         var data=File.ReadAllBytes(icon);return IconHash(data)==p.thumbnail?data:null;
     }
     internal static void EditDetails(string root,GameProfile current,string name,string memo,bool iconChanged,string png){
+        EditMeta(root,current,name,memo,current.category,current.favorite,iconChanged,png);
+    }
+    internal static void EditMeta(string root,GameProfile current,string name,string memo,string category,bool favorite,bool iconChanged,string png){
         RequireClosed(root,current);
         var p=current.Clone();p.name=name.Trim();p.memo=(memo??"").Trim();
+        p.category=String.IsNullOrWhiteSpace(category)?null:category.Trim();p.favorite=favorite;
         Validate(p);CheckTitle(root,p,current);
         string dir=Folder(root,p.id);
         if(iconChanged)p.thumbnail=StoreIcon(dir,png);

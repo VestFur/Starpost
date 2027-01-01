@@ -22,7 +22,7 @@ sealed partial class MainWindow {
     async Task ShowServerHandoff(ServerEntry item,ServerPack pack,string[] paths,CancellationToken ct){
         var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var profile=Library.ForServer(GameRoot,item.id,pack.Minecraft,pack.Loader);
-        if(profile==null||profile.id!=item.profileId)throw new InvalidDataException("请先同步本服实例。");
+        if(profile==null||profile.id!=item.profileId)throw new InvalidDataException("请先同步本服版本。");
         Library.CheckManaged(GameRoot,profile);
         DialogStart("本服整合包","只导出本次确认的清单项目，不带自加模组、存档、设置或账号。");
         if(pack.Loader!=""){
@@ -54,6 +54,13 @@ sealed partial class MainWindow {
             PlanChoice selected=null;
             bool reuse=false;
             var choices=(item.personal??new PersonalChoice[0]).Select(x=>x.Copy()).ToArray();
+            // An empty source or our own cache may probe the status reply. Manual sources are never replaced.
+            if(!station&&!String.IsNullOrEmpty(item.address)&&(item.source==""||ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source))){
+                Progress("读取服务器随服清单",-1);
+                string previous=item.source;
+                item.source=await Task.Run(()=>RefreshServerSource(item.address,GameRoot,item.id,previous,ct),ct);
+                ct.ThrowIfCancellationRequested();
+            }
             if(item.source!=""){
                 Progress("读取并核对服主清单",-1);
                 if(station){
@@ -72,7 +79,7 @@ sealed partial class MainWindow {
                 if(handoff&&!reuse)throw new InvalidDataException("本服清单、来源或文件有变化。请在服务器页面点「调整或修复整合包」，核对后再接力。");
                 if(!reuse){
                     Progress("选择整合包内容",-1);
-                    if(!await ChoosePlan(item,selected,directory,ct,station?offer.Note:null)){report="已取消，未同步";return;}
+                    if(!await ChoosePlan(item,selected,directory,ct,station?offer.Note:null))throw new OperationCanceledException(ct);
                     defer=station&&selected.DeferMusic;
                 }else if(station&&oneClick)Progress("当前组合已确认，核对缺件",0);
                 pack=selected.Pack;
@@ -99,15 +106,15 @@ sealed partial class MainWindow {
                 await ShowServerHandoff(item,pack,paths,ct);return;
             }
             var before=Library.ForServer(directory,item.id,pack.Minecraft,pack.Loader);
-            if(!reuse&&before!=null&&Running(before))throw new InvalidOperationException("本实例正在运行，请先退出游戏。");
+            if(!reuse&&before!=null&&Running(before))throw new InvalidOperationException("本版本正在运行，请先退出游戏。");
             bool register=selected!=null&&selected.AddAddress;
             if(!reuse&&selected==null){
                 var ok=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                DialogStart("同步原版到本机","请关闭游戏，同步期间勿启动本实例。个人存档和设置保留。");
-                var join=new CheckBox{IsChecked=false,Content=Copy("加入本实例「多人游戏」列表   ·   "+item.address,14,"#B4ECD7")};
+                DialogStart("同步原版到本机","请关闭游戏，同步期间勿启动本版本。个人存档和设置保留。");
+                var join=new CheckBox{IsChecked=false,Content=Copy("加入本版本「多人游戏」列表   ·   "+item.address,14,"#B4ECD7")};
                 if(!String.IsNullOrEmpty(item.address))Add(Dialog,join);
                 DialogActions(ActionButton("取消",()=>ok.TrySetResult(false)),ActionButton("游戏已关闭，继续",()=>ok.TrySetResult(true),true));
-                using(ct.Register(()=>ok.TrySetCanceled())){bool proceed=await ok.Task;Dismiss();if(!proceed)return;}
+                using(ct.Register(()=>ok.TrySetCanceled())){bool proceed=await ok.Task;Dismiss();if(!proceed)throw new OperationCanceledException(ct);}
                 register=join.IsChecked==true;
             }
             // LaunchServer checks the same plan and every local game file before starting.
@@ -176,6 +183,17 @@ sealed partial class MainWindow {
             if(launchAfter&&activeProfile!=null)LaunchProfile(activeProfile,item.address);
             else if(returnDetail){serverFocus=item.id;Navigate(3);}
         });
+    }
+    // No manifest, a plain status reply or an unreachable server keeps the previous source.
+    // Once received, an invalid or rolled-back manifest throws before anything is replaced.
+    internal static string RefreshServerSource(string endpoint,string gameRoot,string id,string source,CancellationToken ct){
+        return RefreshServerSource(endpoint,gameRoot,id,source,ct,null);
+    }
+    internal static string RefreshServerSource(string endpoint,string gameRoot,string id,string source,CancellationToken ct,string publicKey){
+        bool auto=String.IsNullOrEmpty(source)||ServerManifestChannel.IsAutoCachedSource(gameRoot,id,source);
+        if(!auto||String.IsNullOrEmpty(endpoint))return source;
+        string cached=String.IsNullOrEmpty(publicKey)?ServerManifestChannel.FetchToCache(endpoint,Path.Combine(gameRoot,"server-manifests"),id,ct,source):ServerManifestChannel.FetchToCache(endpoint,Path.Combine(gameRoot,"server-manifests"),id,ct,source,publicKey);
+        return cached??source;
     }
     static string ReleaseSummary(ServerEntry old,ServerEntry current,ServerPack pack){
         var now=current.installedMods;

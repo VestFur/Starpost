@@ -18,7 +18,9 @@ sealed partial class MainWindow {
         }
         public void Update(string mc,string platform,string loader){
             if(owned)return;
-            string stem=String.Join(" · ",new[]{mc.Trim()==""?"Minecraft":mc.Trim(),((platform??"")+" "+loader.Trim()).Trim()}.Where(v=>v!=""));
+            string baseName=mc.Trim()==""?"Minecraft":mc.Trim();string kind=(platform??"").Trim();string loaderText=(loader??"").Trim();
+            bool plain=kind.Length==0||kind.Equals("Vanilla",StringComparison.OrdinalIgnoreCase)||kind.Equals("原版",StringComparison.OrdinalIgnoreCase);
+            string stem=plain?baseName:baseName+"-"+((kind+" "+loaderText).Trim().Replace(" ","-"));
             string value=Library.SuggestTitle(titles,stem,suffix);
             if(box.Text==value)return;
             editing=true;
@@ -49,7 +51,7 @@ sealed partial class MainWindow {
             var data=Library.ReadIcon(GameRoot,p);
             if(data!=null){b.Background=new ImageBrush(LocalThumb(data));return b;}
         }catch{}
-        var t=Copy(label,size*.47,fg,true);
+        var t=I18n.Raw(Copy(label,size*.47,fg,true));
         t.VerticalAlignment=VerticalAlignment.Center;t.HorizontalAlignment=HorizontalAlignment.Center;b.Child=t;
         return b;
     }
@@ -57,15 +59,18 @@ sealed partial class MainWindow {
         var line=new DockPanel{Margin=new Thickness(0,13,0,0)};
         Add(line,ProfileTile(p,58));
         var text=new StackPanel();
-        Add(text,Trimmed(p.name,28,"#FFF4DA",true));
+        Add(text,I18n.Raw(Trimmed(p.name,28,"#FFF4DA",true)));
         Add(text,Trimmed("Minecraft   "+p.Label,16,"#C1D8F4"));
         Add(line,text);Add(parent,line);
-        if(!String.IsNullOrWhiteSpace(p.memo))TextLine(parent,p.memo,15,"#DFEBF3",11);
+        if(!String.IsNullOrWhiteSpace(p.memo))I18n.Raw(TextLine(parent,p.memo,15,"#DFEBF3",11));
     }
     void EditIdentity(GameProfile p){
-        DialogStart("实例资料","名称、备注和图标只在本机显示。修改后保留原来的游戏目录。");
-        var name=Field("实例名称",p.name,48);
+        DialogStart("版本资料","名称、备注和图标只在本机显示。修改后保留原来的游戏目录。");
+        var name=Field("版本名称",p.name,48);
         var note=Field("备注（可选）",p.memo,72);
+        var category=Field("分类（可选，最多 24 字符）",p.category??"",24);
+        var favorite=new CheckBox{Content=I18n.T("标记为收藏"),IsChecked=p.favorite,Foreground=Palette.Text(),Margin=new Thickness(0,8,0,6)};
+        Add(Dialog,favorite);
         string selected=null;bool changed=false;
         string existing=null;
         try{var bytes=Library.ReadIcon(GameRoot,p);if(bytes!=null)existing=Convert.ToBase64String(bytes);}catch{}
@@ -73,7 +78,7 @@ sealed partial class MainWindow {
         var warning=TextLine(Dialog,"",14,"#FFCA97",4);
         DialogActions(ActionButton("取消",Dismiss),ActionButton("保存",()=>{
             try{
-                Library.EditDetails(GameRoot,p,name.Text,note.Text,changed,selected);
+                Library.EditMeta(GameRoot,p,name.Text,note.Text,category.Text,favorite.IsChecked==true,changed,selected);
                 Dismiss();manageId=null;ClearShelfQuery();SetProfile(p.id,false);
             }catch(Exception e){warning.Text=FriendlyConfigError(e);}
         },true));

@@ -12,18 +12,11 @@ sealed partial class MainWindow {
         cancelling=true;Dismiss();RefreshUI();
         work.Cancel();
     }
-    void Progress(string text,int value){
-        LabelOf("ProgressText").Text=text+(value>0&&value<100?"     "+value+"%":"");
-        LabelOf("LibraryMessage").Text=LabelOf("ProgressText").Text;
-        var meter=UI<ProgressBar>("LibraryMeter");
-        meter.IsIndeterminate=value<0;meter.Value=Math.Max(0,Math.Min(100,value));
-        var bar=UI<ProgressBar>("Meter");
-        bar.IsIndeterminate=value<0;bar.Value=Math.Max(0,Math.Min(100,value));
-    }
-    async void RunTask(string title,Func<CancellationToken,Task> action,bool manageGame=false,bool libraryJob=false,Action complete=null){
+    async void RunTask(string title,Func<CancellationToken,Task> action,bool manageGame=false,bool libraryJob=false,Action complete=null,bool retryable=false){
         if(work!=null||OverlayVisible||preview)return;
-        Navigate(libraryJob||manageGame?7:0);reading++;
+        reading++;
         var task=new CancellationTokenSource();work=task;
+        var rec=StartTaskRecord(title);rec.Retry=retryable?new Action(()=>RunTask(title,action,manageGame,libraryJob,complete,retryable)):null;
         cancelling=launching=false;report="";
         Progress(title,-1);RefreshUI();
         string problem=null;bool loginError=false,success=false;
@@ -39,6 +32,7 @@ sealed partial class MainWindow {
                 report="未完成";
             }
         }
+        FinishTaskRecord(rec,success?"已完成":(report=="已取消，可以重试"?"已取消":"未完成"),problem??report);
         {
             Dismiss();task.Dispose();work=null;launching=cancelling=false;
             if(exitAfterWork)Close();

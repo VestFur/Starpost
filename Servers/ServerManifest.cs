@@ -170,7 +170,7 @@ public static partial class ServerManifest {
         }
     }
     public static bool Trusted(ServerPack p){
-        if(p==null||p.Name==null||p.Minecraft==null||p.Loader==null||p.Count<0||p.Count>64||
+        if(p==null||p.Name==null||p.Minecraft==null||p.Loader==null||p.Count<0||p.Count>128||
             (p.Count==0)!=(p.Pack==null)||(p.Pack!=null&&p.Pack.Length>Max))return false;
         lock(Verified)return p.Digest!=null&&Verified.ContainsKey(p.Digest)&&p.Digest==Fingerprint(p);
     }
@@ -422,9 +422,8 @@ public static partial class ServerManifest {
     public static ServerPack Load(string source,CancellationToken ct){
         try{string temp;return Parse(source,ct,out temp);}
         catch(InvalidDataException){throw;}
-        catch(Exception){ct.ThrowIfCancellationRequested();throw new InvalidDataException("未能核实服主清单。请检查网络、来源及格式，原实例保持不变。");}
+        catch(Exception){ct.ThrowIfCancellationRequested();throw new InvalidDataException("未能核实服主清单。请检查网络、来源及格式，原版本保持不变。");}
     }
     internal static string ConvertPack(string path){string text;Parse(path,CancellationToken.None,out text);return text;}
 }
 }
-
