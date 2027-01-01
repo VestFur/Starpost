@@ -288,7 +288,7 @@ public static class AppUpdates {
         }
     }
 
-    static HttpWebResponse OpenGet(Uri uri, int redirectsLeft, CancellationToken ct, bool package = false) {
+    static HttpWebResponse OpenGet(Uri uri, int redirectsLeft, CancellationToken ct) {
         ct.ThrowIfCancellationRequested();
         HttpWebRequest req = (HttpWebRequest)WebRequest.Create(uri);
         req.Method = "GET";
@@ -331,8 +331,11 @@ public static class AppUpdates {
             if (redirectsLeft <= 0) throw new UpdateException("更新地址跳转次数超过限制。");
             Uri next;
             if (!Uri.TryCreate(uri, location, out next)) throw new UpdateException("更新重定向地址无效。");
-            ValidateSourceUri(next, package);
-            return OpenGet(next, redirectsLeft - 1, ct, package);
+            // Redirect targets such as GitHub release-assets CDN URLs may omit the
+            // installer suffix. The signed manifest's initial package URL still
+            // carries it, and every redirect hop must pass the same origin rules.
+            ValidateSourceUri(next, false);
+            return OpenGet(next, redirectsLeft - 1, ct);
         } finally {
             if (!keep && res != null) { try { res.Close(); } catch { } }
         }
@@ -430,7 +433,7 @@ public static class AppUpdates {
         string file = Path.Combine(dir, "StarpostSetup-" + update.Version + ext);
         Directory.CreateDirectory(dir);
         try {
-            using (HttpWebResponse res = OpenGet(uri, SettingMaxRedirects, ct, true)) {
+            using (HttpWebResponse res = OpenGet(uri, SettingMaxRedirects, ct)) {
                 if (res.ContentLength >= 0 && res.ContentLength != update.Size) throw new UpdateException("更新包大小与签名清单不一致。");
                 using (ct.Register(delegate { try { res.Close(); } catch { } }))
                 using (Stream stream = res.GetResponseStream())

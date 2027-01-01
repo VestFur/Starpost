@@ -352,12 +352,13 @@ public static class CheckAppUpdates {
             createdFiles.Add(redirectPath);
             That(File.ReadAllBytes(redirectPath).Length == package.Length, "download follows whitelisted redirect");
 
-            // a package redirect must keep the installer suffix on every hop
+            // GitHub release links redirect to CDN URLs without the installer suffix.
             routes.Manifest = Encoding.UTF8.GetBytes(MakeManifest(rsa, BuildPayload("3.5.6", "stable", baseUrl + "/pkg-redirect-noext.exe", packageSha, signerSha, package.Length, "redirect without suffix", "2027-01-02T00:00:00Z")));
             UpdateInfo noExtRedirectInfo = AppUpdates.CheckForUpdate("3.4.0", CancellationToken.None);
-            int beforeNoExt = CountUpdateDirs();
-            RejectsWith("package redirect without installer suffix rejected", delegate { AppUpdates.DownloadAndVerify(noExtRedirectInfo, CancellationToken.None, null); }, "必须指向");
-            That(CountUpdateDirs() == beforeNoExt, "rejected suffix redirect leaves no temp directory");
+            string noExtRedirectPath = AppUpdates.DownloadAndVerify(noExtRedirectInfo, CancellationToken.None, null);
+            createdFiles.Add(noExtRedirectPath);
+            That(File.ReadAllBytes(noExtRedirectPath).Length == package.Length, "whitelisted package redirect without installer suffix accepted");
+            That(noExtRedirectPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase), "redirected package keeps installer suffix from signed manifest");
 
             // package redirect outside whitelist
             routes.Manifest = Encoding.UTF8.GetBytes(MakeManifest(rsa, BuildPayload("3.5.2", "stable", baseUrl + "/pkg-redirect-evil.exe", packageSha, signerSha, package.Length, "evil redirect", "2027-01-02T00:00:00Z")));
