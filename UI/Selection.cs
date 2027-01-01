@@ -328,6 +328,7 @@ sealed partial class MainWindow {
             Add(head,upper);
             var info=Trimmed((confirm?"":item.name+"   /   ")+Labels(p),14,Palette.Muted());
             info.Margin=new Thickness(0,3,0,8);Add(head,info);
+            if(!confirm&&item!=null&&item!=prefs.bundled){string serverInfo=ServerInfoLine350(item);if(serverInfo!=""){var remote=HomeText(serverInfo,13,Palette.Info(),false,true);remote.Margin=new Thickness(0,0,0,8);Add(head,remote);}}
             if(update!=null)Add(head,Copy(update,13,Palette.Good()));
             var tip=Copy(choice.Warning??"",13,Palette.Warn());
             var actions=new DockPanel();

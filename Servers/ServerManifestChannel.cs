@@ -15,10 +15,12 @@ namespace Starpost {
 internal static class ServerManifestChannel {
     internal const string Schema="starpost.manifest/1";
     internal const string Schema2="starpost.manifest/2";
+    internal const string Schema3="starpost.manifest/3";
     internal const string Release="r2-all";
     internal const string PublicKey="UlNBMQAMAAADAAAAgAEAAAAAAAAAAAAAAQAB3Iu8+0HhLe5/lov33LX+/MS9NGKjEEDuGXoFvjNT17EdOCilXwYVZzFGJ+swFSl7L1BjXvG/WZBLMN/LzK63oO74Kq+W2gmuGwSaEuOF6D4kthcoWTa3tqjN0yLfi+IcUagLsTts6RrXhX9db8HsctTb6Zkh5MNRonLhALbZN3l4RoBI3rQcVd/yu3bzC5DxQRsRXcDyXBxn1vXvDGSRx4ZkNkSgNvy7PO2yZm1UBmEUvxvhIV2mmFpuuKXLdyiZlLFUhO+9LmQJ14emKLH1xMJqmosYbfih631//1pWZQxutOT/mfXCK8SQ85ND7aftkJKXZBJNBTnahvRqd9tJ3zE5tvAQ0ntIrd8lsFHzdWk6+i+7RnUhwwJRyP1GcFZYt+JGu2LoZ69UJlLFS230P9xipST1IBfrIlhwkmh/9SLIGmq7+eH53rwpWwTjmHaDo3ntGNKX+odZCRlVWH7oJyCKAyyze3zZx2hpJif8kg0wvVWW1NsA8Oy48ng/A0cv";
     internal const int Limit=24000;
     internal const int PayloadLimit=262144;
+    internal const int MaxContentSize=4*1024*1024;
     internal const int MaxLicense=90*86400;
     static readonly UTF8Encoding Utf=new UTF8Encoding(false,true);
     static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
@@ -27,6 +29,8 @@ internal static class ServerManifestChannel {
         internal ServerPack Pack;
         internal long Seq,Issued,Until;
         internal string Release,PayloadSha256,Payload;
+        internal string Schema,ContentUrl,ContentSha256;
+        internal long ContentSize;
     }
     internal static string Hex(byte[] raw){
         var sb=new StringBuilder(raw.Length*2);
@@ -40,6 +44,16 @@ internal static class ServerManifestChannel {
     internal static byte[] SigningText(string schema,string release,long seq,long issued,long until,string digest){
         return Encoding.ASCII.GetBytes(schema+"\n"+release+"\n"+seq.ToString(Inv)+"\n"+issued.ToString(Inv)+"\n"+
             until.ToString(Inv)+"\n"+digest+"\n");
+    }
+    // v3 appends the content index pointer to the six-line v2 signing text.
+    internal static byte[] SigningText(string schema,string release,long seq,long issued,long until,string digest,string contentUrl,string contentSha256,long contentSize){
+        return Encoding.ASCII.GetBytes(schema+"\n"+release+"\n"+seq.ToString(Inv)+"\n"+issued.ToString(Inv)+"\n"+
+            until.ToString(Inv)+"\n"+digest+"\n"+contentUrl+"\n"+contentSha256+"\n"+contentSize.ToString(Inv)+"\n");
+    }
+    static bool LowerHex64(string s){
+        if(s==null||s.Length!=64)return false;
+        for(int i=0;i<s.Length;i++){char c=s[i];if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;}
+        return true;
     }
     static long Num(Dictionary<string,object> map,string key){
         object value;Need(map.TryGetValue(key,out value)&&value!=null,"清单缺少字段 "+key+"。");
@@ -74,7 +88,13 @@ internal static class ServerManifestChannel {
         catch{throw new InvalidDataException("随服清单格式无效。");}
         Need(map!=null,"随服清单不是对象。");
         var schema=Text(map,"schema");
-        Need(schema==Schema||schema==Schema2,"随服清单版本不受支持。");
+        Need(schema==Schema||schema==Schema2||schema==Schema3,"随服清单版本不受支持。");
+        string contentUrl=null,contentSha256=null;long contentSize=0;
+        if(schema==Schema3){
+            bool any=map.ContainsKey("contentUrl")||map.ContainsKey("contentSha256")||map.ContainsKey("contentSize");
+            if(!any)throw new InvalidDataException("随服清单版本不受支持：starpost.manifest/3 缺少内容索引指针。");
+            contentUrl=Text(map,"contentUrl");contentSha256=Text(map,"contentSha256");contentSize=Num(map,"contentSize");
+        }
         var release=Text(map,"release");
         Need(release==Release,"随服清单不属于当前群。");
         long seq=Num(map,"seq"),issued=Num(map,"issued"),until=Num(map,"until");
@@ -84,7 +104,7 @@ internal static class ServerManifestChannel {
         if(fresh)Need(until>now,"随服清单已过期。");
         string carried=Text(map,"payload"),digest=Text(map,"payloadSha256"),signature=Text(map,"signature");
         byte[] payloadBytes;
-        if(schema==Schema2){
+        if(schema==Schema2||schema==Schema3){
             byte[] gz;
             try{gz=Convert.FromBase64String(carried);}catch{throw new InvalidDataException("随服清单压缩载荷格式无效。");}
             var output=new MemoryStream();
@@ -111,7 +131,8 @@ internal static class ServerManifestChannel {
         Need(Same(actual,digest.ToLowerInvariant()),"随服清单摘要不符。");
         byte[] sig;try{sig=Convert.FromBase64String(signature);}catch{throw new InvalidDataException("随服清单签名格式无效。");}
         Need(sig.Length==384,"随服清单签名长度无效。");
-        var text=SigningText(schema,release,seq,issued,until,actual);
+        var text=schema==Schema3?SigningText(schema,release,seq,issued,until,actual,contentUrl,contentSha256,contentSize)
+            :SigningText(schema,release,seq,issued,until,actual);
         bool valid=false;
         try{
             using(var key=CngKey.Import(Convert.FromBase64String(publicKey),CngKeyBlobFormat.GenericPublicBlob))
@@ -119,8 +140,14 @@ internal static class ServerManifestChannel {
                 valid=rsa.KeySize==3072&&rsa.VerifyData(text,sig,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
         }catch{throw new InvalidDataException("随服清单签名无效。");}
         Need(valid,"随服清单签名无效。");
+        if(schema==Schema3){
+            try{ContentSync.ValidateUrl(contentUrl);}catch(InvalidDataException ex){throw new InvalidDataException("随服清单 contentUrl 无效："+ex.Message);}
+            Need(LowerHex64(contentSha256),"随服清单 contentSha256 格式无效。");
+            Need(contentSize>=1&&contentSize<=MaxContentSize,"随服清单 contentSize 无效。");
+        }
         ServerPack pack=ServerManifest.ParseStation(payloadBytes,endpoint??"server-manifest");
-        return new Verified{Pack=pack,Seq=seq,Issued=issued,Until=until,Release=release,PayloadSha256=actual,Payload=payload};
+        return new Verified{Pack=pack,Seq=seq,Issued=issued,Until=until,Release=release,PayloadSha256=actual,Payload=payload,
+            Schema=schema,ContentUrl=contentUrl,ContentSha256=contentSha256,ContentSize=contentSize};
     }
     static bool ValidId(string id){
         return !String.IsNullOrEmpty(id)&&id!="."&&id!=".."&&id.IndexOfAny(Path.GetInvalidFileNameChars())<0;
@@ -178,10 +205,16 @@ internal static class ServerManifestChannel {
         return FetchToCache(endpoint,cacheRoot,id,ct,keepSource,PublicKey);
     }
     internal static string FetchToCache(string endpoint,string cacheRoot,string id,CancellationToken ct,string keepSource,string publicKey){
-        Need(ValidId(id)&&!String.IsNullOrEmpty(cacheRoot),"服务器缓存位置无效。");
         string manifest;
         ServerPing.QueryWithManifest(endpoint,ct,out manifest);
         ct.ThrowIfCancellationRequested();
+        if(String.IsNullOrEmpty(manifest))return null;
+        return StoreManifest(manifest,endpoint,cacheRoot,id,ct,keepSource,publicKey);
+    }
+    // Verify and cache a manifest already returned by the status reply. Invalid
+    // replies throw and never replace the previous cached station.
+    internal static string StoreManifest(string manifest,string endpoint,string cacheRoot,string id,CancellationToken ct,string keepSource=null,string publicKey=null){
+        Need(ValidId(id)&&!String.IsNullOrEmpty(cacheRoot),"服务器缓存位置无效。");
         if(String.IsNullOrEmpty(manifest))return null;
         string dir=Path.Combine(cacheRoot,id);
         string seqFile=Path.Combine(dir,"seq.last");
@@ -191,7 +224,7 @@ internal static class ServerManifestChannel {
                 throw new InvalidDataException("随服清单序号状态损坏。");
             min=parsed;
         }
-        var v=Verify(manifest,endpoint,min,true,publicKey);
+        var v=Verify(manifest,endpoint,min,true,String.IsNullOrEmpty(publicKey)?PublicKey:publicKey);
         ct.ThrowIfCancellationRequested();
         Directory.CreateDirectory(dir);
         string tag=v.Seq.ToString("D12",Inv);

@@ -137,9 +137,62 @@ public static class CheckAppUpdates {
     }
 
     static void Run() {
-        That(AppUpdates.ConfigurationProblem() != null && !AppUpdates.IsConfigured, "fresh placeholder config reports not configured");
+        // ===== Production configuration and Authenticode trust policy =====
+        AppUpdates.SettingAllowLoopbackHttpForTests = false;
+        That(AppUpdates.ProductionManifestUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase), "production manifest URL uses HTTPS");
+        Uri productionUri = new Uri(AppUpdates.ProductionManifestUrl);
+        That(String.Equals(productionUri.Host, "raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase) && productionUri.IsDefaultPort && productionUri.AbsolutePath == "/VestFur/Starpost/main/updates/stable.json", "production manifest URL is the canonical GitHub raw stable.json");
+        That(AppUpdates.ProductionChannel == "stable", "production update channel is stable");
+        string[] productionHostEntries = AppUpdates.ProductionAllowedHosts.Split(',');
+        bool productionHostsOk = productionHostEntries.Length == 3;
+        string[] expectedHosts = new string[] { "raw.githubusercontent.com", "github.com", "*.githubusercontent.com" };
+        for (int i = 0; i < expectedHosts.Length; i++) {
+            bool found = false;
+            for (int j = 0; j < productionHostEntries.Length; j++) if (productionHostEntries[j].Trim() == expectedHosts[i]) found = true;
+            if (!found) productionHostsOk = false;
+        }
+        That(productionHostsOk, "production allowed hosts cover GitHub raw and release download endpoints");
+        using (RSACryptoServiceProvider productionKey = new RSACryptoServiceProvider()) {
+            productionKey.FromXmlString(AppUpdates.ProductionPublicKeyXml);
+            RSAParameters productionParameters = productionKey.ExportParameters(false);
+            That(productionParameters.Modulus != null && productionParameters.Modulus.Length == 384 && productionParameters.Exponent != null && productionParameters.Exponent.Length > 0 && productionParameters.Exponent.Length <= 8, "production RSA public key parses as RSA-3072");
+        }
+        That(AppUpdates.ConfigurationProblem() == null && AppUpdates.IsConfigured, "production update configuration is complete and valid");
+
+        AppUpdates.SettingManifestUrl = "http://raw.githubusercontent.com/VestFur/Starpost/main/updates/stable.json";
+        string configProblem = AppUpdates.ConfigurationProblem();
+        That(configProblem != null && !AppUpdates.IsConfigured && configProblem.Contains("HTTPS"), "non-HTTPS manifest URL is rejected by configuration check");
+        AppUpdates.SettingManifestUrl = "https://evil.invalid/updates/stable.json";
+        configProblem = AppUpdates.ConfigurationProblem();
+        That(configProblem != null && configProblem.Contains("主机"), "manifest host outside allowed list is rejected by configuration check");
+        AppUpdates.SettingManifestUrl = AppUpdates.ProductionManifestUrl;
+        AppUpdates.SettingAllowedHosts = "https://github.com,*.githubusercontent.com,bad_host!";
+        configProblem = AppUpdates.ConfigurationProblem();
+        That(configProblem != null && configProblem.Contains("主机列表"), "malformed allowed hosts entry is rejected by configuration check");
+        AppUpdates.SettingAllowedHosts = AppUpdates.ProductionAllowedHosts;
+        AppUpdates.SettingPublicKeyXml = "<RSAKeyValue><Modulus>not-base64!</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
+        configProblem = AppUpdates.ConfigurationProblem();
+        That(configProblem != null && configProblem.Contains("公钥"), "malformed public key XML is rejected by configuration check");
+        AppUpdates.SettingPublicKeyXml = "<RSAKeyValue><Modulus>AAAA</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
+        configProblem = AppUpdates.ConfigurationProblem();
+        That(configProblem != null && configProblem.Contains("强度不足"), "weak public key is rejected by configuration check");
+        AppUpdates.SettingPublicKeyXml = AppUpdates.ProductionPublicKeyXml;
+
+        AppUpdates.SettingManifestUrl = ""; AppUpdates.SettingPublicKeyXml = ""; AppUpdates.SettingChannel = ""; AppUpdates.SettingAllowedHosts = "";
+        That(AppUpdates.ConfigurationProblem() != null && !AppUpdates.IsConfigured, "empty update configuration reports not configured");
         RejectsWith("unconfigured update check gives clear message", delegate { AppUpdates.CheckForUpdate("3.4.0", CancellationToken.None); }, "尚未配置");
-        That(!AppUpdates.ProductionManifestUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) && AppUpdates.ProductionPublicKeyXml.Length == 0, "production URL and RSA public key are explicit empty placeholders");
+        AppUpdates.SettingManifestUrl = AppUpdates.ProductionManifestUrl; AppUpdates.SettingPublicKeyXml = AppUpdates.ProductionPublicKeyXml;
+        AppUpdates.SettingChannel = AppUpdates.ProductionChannel; AppUpdates.SettingAllowedHosts = AppUpdates.ProductionAllowedHosts;
+        That(AppUpdates.ConfigurationProblem() == null && AppUpdates.IsConfigured, "production update configuration restored after negative checks");
+
+        That(AppUpdates.IsAllowedAuthenticodeTrust(0), "allowed Authenticode trust result 0 (valid signature)");
+        That(AppUpdates.IsAllowedAuthenticodeTrust(unchecked((int)0x800B0109)), "allowed Authenticode trust result 0x800B0109 (CERT_E_UNTRUSTEDROOT)");
+        That(AppUpdates.IsAllowedAuthenticodeTrust(-2146762487), "allowed Authenticode trust result decimal -2146762487");
+        int[] rejectedTrustCodes = new int[] { -1, 1, unchecked((int)0x800B0100), unchecked((int)0x80096010), unchecked((int)0x800B010A), unchecked((int)0x800B0101), unchecked((int)0x800B010C), unchecked((int)0x800B0111), unchecked((int)0x800B0004), unchecked((int)0x800B0003), unchecked((int)0x800B0001), unchecked((int)0x800B010F), unchecked((int)0x800B010D), unchecked((int)0x800B0108), unchecked((int)0x80004005), unchecked((int)0x80070005) };
+        for (int i = 0; i < rejectedTrustCodes.Length; i++) {
+            int code = rejectedTrustCodes[i];
+            That(!AppUpdates.IsAllowedAuthenticodeTrust(code), "rejected Authenticode HRESULT 0x" + ((uint)code).ToString("X8"));
+        }
 
         using (RSACryptoServiceProvider rsa = new RSACryptoServiceProvider(2048))
         using (TestServer server = new TestServer()) {
@@ -342,15 +395,60 @@ public static class CheckAppUpdates {
             // real WinVerifyTrust checks (unsigned fake package, signed system binary)
             That(AppUpdates.AuthenticodeSignerSha256(happyPath) == null, "WinVerifyTrust rejects unsigned test package");
             string[] signedCandidates = new string[] { "wintrust.dll", "kernel32.dll", "svchost.exe" };
-            string signedName = null, sysSigner = null;
+            string signedName = null, signedPath = null, sysSigner = null;
             for (int i = 0; i < signedCandidates.Length; i++) {
                 string candidate = Path.Combine(Environment.SystemDirectory, signedCandidates[i]);
                 if (!File.Exists(candidate)) continue;
                 string hash = AppUpdates.AuthenticodeSignerSha256(candidate);
-                if (hash != null && hash.Length == 64) { signedName = signedCandidates[i]; sysSigner = hash; break; }
+                if (hash != null && hash.Length == 64) { signedName = signedCandidates[i]; signedPath = candidate; sysSigner = hash; break; }
             }
             That(sysSigner != null && sysSigner.Length == 64, "WinVerifyTrust accepts a Windows-signed system binary (" + signedName + ")");
             That(sysSigner == sysSigner.ToLowerInvariant(), "certificate SHA-256 is lowercase hex");
+
+            // A real signed package through DownloadAndVerify, plus a mismatched pinned certificate.
+            routes.SignedPackage = File.ReadAllBytes(signedPath);
+            AppUpdates.InstallerSignerReader = AppUpdates.AuthenticodeSignerSha256;
+            string sysPackageSha = Sha256Hex(routes.SignedPackage);
+            UpdateInfo sysInfo = AppUpdates.ParseManifest(MakeManifest(rsa, BuildPayload("3.5.7", "stable", baseUrl + "/signed.exe", sysPackageSha, sysSigner, routes.SignedPackage.Length, "Windows signed system binary fixture", "2027-01-04T00:00:00Z")));
+            string sysDownload = AppUpdates.DownloadAndVerify(sysInfo, CancellationToken.None, null);
+            createdFiles.Add(sysDownload);
+            That(File.Exists(sysDownload), "Windows-signed package downloads and verifies with real Authenticode");
+            UpdateInfo sysWrong = AppUpdates.ParseManifest(MakeManifest(rsa, BuildPayload("3.5.7", "stable", baseUrl + "/signed.exe", sysPackageSha, new string('0', 64), routes.SignedPackage.Length, "wrong pinned certificate", "2027-01-04T00:00:00Z")));
+            RejectsWith("real signed package with different pinned certificate is rejected", delegate { AppUpdates.DownloadAndVerify(sysWrong, CancellationToken.None, null); }, "指纹");
+
+            // Real self-signed fixture: WinVerifyTrust reports 0x800B0109, yet the certificate pin must still match.
+            string untrustedPath = Environment.GetEnvironmentVariable("STARPOST_UPDATE_TEST_UNTRUSTED_FILE");
+            string untrustedSigner = Environment.GetEnvironmentVariable("STARPOST_UPDATE_TEST_UNTRUSTED_SIGNER");
+            That(!String.IsNullOrEmpty(untrustedPath) && File.Exists(untrustedPath) && !String.IsNullOrEmpty(untrustedSigner), "untrusted-root Authenticode fixture is provided");
+            if (!String.IsNullOrEmpty(untrustedPath) && File.Exists(untrustedPath)) {
+                int untrustedTrust = AppUpdates.VerifyEmbeddedSignature(untrustedPath);
+                That(untrustedTrust == unchecked((int)0x800B0109), "WinVerifyTrust reports untrusted root 0x800B0109 for the self-signed fixture (actual " + untrustedTrust + ")");
+                string realUntrustedSigner = AppUpdates.AuthenticodeSignerSha256(untrustedPath);
+                That(realUntrustedSigner != null && realUntrustedSigner.Length == 64 && String.Equals(realUntrustedSigner, untrustedSigner, StringComparison.OrdinalIgnoreCase), "untrusted-root fixture yields its certificate SHA-256 after WinVerifyTrust digest checks");
+                routes.SignedPackage = File.ReadAllBytes(untrustedPath);
+                string untrustedSha = Sha256Hex(routes.SignedPackage);
+                UpdateInfo fixtureInfo = AppUpdates.ParseManifest(MakeManifest(rsa, BuildPayload("3.5.8", "stable", baseUrl + "/signed.exe", untrustedSha, realUntrustedSigner, routes.SignedPackage.Length, "untrusted root fixture", "2027-01-04T00:00:00Z")));
+                string fixtureDownload = AppUpdates.DownloadAndVerify(fixtureInfo, CancellationToken.None, null);
+                createdFiles.Add(fixtureDownload);
+                That(File.Exists(fixtureDownload), "untrusted-root signed package is accepted after certificate SHA-256 matches manifest");
+                UpdateInfo fixtureWrong = AppUpdates.ParseManifest(MakeManifest(rsa, BuildPayload("3.5.8", "stable", baseUrl + "/signed.exe", untrustedSha, new string('0', 64), routes.SignedPackage.Length, "untrusted root wrong signer", "2027-01-04T00:00:00Z")));
+                RejectsWith("untrusted-root signed package with wrong certificate fingerprint is rejected", delegate { AppUpdates.DownloadAndVerify(fixtureWrong, CancellationToken.None, null); }, "指纹");
+
+                string corruptPath = Path.Combine(Path.GetTempPath(), "StarpostUntrusted-corrupt-" + Guid.NewGuid().ToString("N") + ".exe");
+                try {
+                    byte[] corruptBytes = (byte[])routes.SignedPackage.Clone();
+                    corruptBytes[corruptBytes.Length / 2] ^= 0x5A;
+                    File.WriteAllBytes(corruptPath, corruptBytes);
+                    int corruptTrust = AppUpdates.VerifyEmbeddedSignature(corruptPath);
+                    That(corruptTrust != 0 && !AppUpdates.IsAllowedAuthenticodeTrust(corruptTrust), "corrupted signed content yields a non-allowed WinVerifyTrust HRESULT (actual " + corruptTrust + ")");
+                    That(AppUpdates.AuthenticodeSignerSha256(corruptPath) == null, "corrupted signed content is rejected by AuthenticodeSignerSha256");
+                    string corruptSha = Sha256Hex(corruptBytes);
+                    routes.SignedPackage = corruptBytes;
+                    UpdateInfo corruptInfo = AppUpdates.ParseManifest(MakeManifest(rsa, BuildPayload("3.5.9", "stable", baseUrl + "/signed.exe", corruptSha, realUntrustedSigner, corruptBytes.Length, "corrupted signed package", "2027-01-04T00:00:00Z")));
+                    RejectsWith("package with valid hash but corrupted Authenticode signature is rejected", delegate { AppUpdates.DownloadAndVerify(corruptInfo, CancellationToken.None, null); }, "数字签名");
+                    routes.SignedPackage = File.ReadAllBytes(untrustedPath);
+                } finally { try { File.Delete(corruptPath); } catch { } }
+            }
 
             // concurrent download guard and cancellation cleanup
             AppUpdates.InstallerSignerReader = delegate(string path) { return signerSha; };
@@ -388,6 +486,7 @@ public static class CheckAppUpdates {
             if (path == "/redirect/bad") { Redirect(stream, "ftp://127.0.0.1/manifest.json"); return; }
             if (path == "/redirect/missing") { RespondDeclaredOnly(stream, 302, 0); return; }
             if (path == "/package.exe") { Respond(stream, 200, "application/octet-stream", routes.Package); return; }
+            if (path == "/signed.exe") { Respond(stream, 200, "application/octet-stream", routes.SignedPackage); return; }
             if (path == "/pkg-redirect.exe") { Redirect(stream, "/package.exe"); return; }
             if (path == "/pkg-redirect-evil.exe") { Redirect(stream, "https://evil.invalid/package.exe"); return; }
             if (path == "/pkg-redirect-noext.exe") { Redirect(stream, "/package.bin"); return; }
@@ -445,6 +544,7 @@ public static class CheckAppUpdates {
     sealed class Routes {
         public byte[] Manifest;
         public byte[] Package;
+        public byte[] SignedPackage;
         public readonly ManualResetEventSlim HalfSent = new ManualResetEventSlim(false);
         public readonly ManualResetEventSlim ReleaseSlow = new ManualResetEventSlim(false);
     }

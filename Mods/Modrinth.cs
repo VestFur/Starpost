@@ -76,7 +76,7 @@ sealed class Modrinth {
         ct.ThrowIfCancellationRequested();
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create("https://api.modrinth.com/v2/"+endpoint);
-        req.UserAgent="Starpost/3.5.0 (Windows; player mod manager)";
+        req.UserAgent="Starpost/3.5.1 (Windows; player mod manager)";
         req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.CookieContainer=null;
         req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
         req.Timeout=req.ReadWriteTimeout=12000;
@@ -111,10 +111,16 @@ sealed class Modrinth {
     }
     bool Client(string env){return (basis.LocalLibrary&&(env=="singleplayer_only"||env=="client_and_server"))||env=="client_only"||env=="client_only_server_optional"||
         env=="client_or_server"||env=="client_or_server_prefers_both";}
-    bool Fits(Map v,string pid,bool stable){
+    bool Fits(Map v,string pid,bool stable,bool sameFamily=false){
         return S(v,"project_id")==pid&&Id(S(v,"id"))&&S(v,"status")=="listed"&&
             (S(v,"version_type")=="release"||(!stable&&S(v,"version_type")=="beta"))&&
-            ((object[])v["game_versions"]).Contains(basis.Minecraft)&&((object[])v["loaders"]).Contains(basis.LocalPlatform);
+            GameFits((object[])v["game_versions"],sameFamily)&&((object[])v["loaders"]).Contains(basis.LocalPlatform);
+    }
+    bool GameFits(object[] versions,bool sameFamily){
+        if(versions==null)return false;
+        if(versions.Contains(basis.Minecraft))return true;
+        if(!sameFamily)return false;
+        return versions.Any(x=>x is string&&(basis.Minecraft.StartsWith((string)x+".",StringComparison.Ordinal)||((string)x).StartsWith(basis.Minecraft+".",StringComparison.Ordinal)));
     }
     static Map Primary(Map v,PackItem approved=null){
         var files=((object[])v["files"]).Cast<Map>().ToArray();
@@ -174,10 +180,10 @@ sealed class Modrinth {
         Batch("projects",mods.Select(x=>x.ProjectKey),projects);
         foreach(var item in mods){
             var p=projects[item.ProjectKey];var v=versions[item.ReleaseKey];
-            Need(S(p,"status")=="approved"&&S(p,"project_type")=="mod"&&Fits(v,item.ProjectKey,basis.Schema!=4||item.Personal),
+            Need(S(p,"status")=="approved"&&S(p,"project_type")=="mod"&&Fits(v,item.ProjectKey,basis.Schema!=4||item.Personal,basis.Schema==4&&!item.Personal),
                 item.Name+" 的发行来源或版本与本服不匹配。");
             string env=S(v,"environment");
-            Need(Client(env)||(!item.Personal&&item.Side=="both"&&(env=="client_and_server"||env=="server_only_client_optional")),
+            Need(Client(env)||(!item.Personal&&(env=="client_and_server"||env=="server_only_client_optional"||env=="server_only"||env=="dedicated_server_only")),
                 item.Name+" 的端别为「"+Mode(env)+"」，请服主核实。");
             Need(item.Side!="both"||env!="client_only",item.Name+" 只能装在客户端。");
             var file=Primary(v,item);var hashes=(Map)file["hashes"];

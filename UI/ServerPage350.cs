@@ -7,8 +7,18 @@ using System.Windows.Media;
 namespace Starpost {
 sealed partial class MainWindow {
     string ChannelKind350(ServerEntry item){
-string kind=item==prefs.bundled?I18n.T("本群"):ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source)?"随服清单":item.Mode;
+string kind=item==prefs.bundled?I18n.T("本群"):ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source)?I18n.T("随服清单"):item.Mode;
         return item==prefs.bundled?kind+"  ·  26.4.1":kind;
+    }
+    string ServerInfoLine350(ServerEntry item){
+        if(item==null||String.IsNullOrEmpty(item.remoteCheckedAt))return "";
+        string colon=I18n.IsEnglish?": ":"：",sep="   ·   ";
+        string title=String.IsNullOrEmpty(item.remoteDescription)?item.name:item.remoteDescription;
+        string version=String.IsNullOrEmpty(item.remoteVersion)?I18n.T("未知"):item.remoteVersion;
+        string players=item.remoteOnline<0?I18n.T("未公开"):item.remoteOnline.ToString()+(item.remoteMax>=0?" / "+item.remoteMax:"");
+        string latency=item.remoteLatency>=0?item.remoteLatency+" ms":I18n.T("未知");
+        string manifest=item.remoteManifestCount>0?I18n.T("随服清单")+" "+item.remoteManifestCount+" "+I18n.T("项"):I18n.T("未提供随服清单");
+        return I18n.T("服务器名称")+colon+title+sep+I18n.T("游戏版本")+colon+version+sep+I18n.T("在线人数")+colon+players+sep+I18n.T("延迟")+colon+latency+sep+manifest;
     }
     void ListServers(){
         var detail=ServerRows().FirstOrDefault(x=>x.id==serverFocus);if(detail!=null&&detail==SelectedServer){ServerDetails(detail);return;}
@@ -26,6 +36,7 @@ string kind=item==prefs.bundled?I18n.T("本群"):ServerManifestChannel.IsAutoCac
             string kind=ChannelKind350(item);string state=item.installed==null?I18n.T("尚未同步"):I18n.T("已同步")+" "+item.installed+" · "+item.count+" "+I18n.T("项");info.Children.Add(HomeText(kind+"   /   "+state,12,Palette.Muted(),false,true));
             if(active)info.Children.Add(HomeText("已同步到本机："+(item.lastSync??state),12,Palette.Info(),false,true));
             info.Children.Add(HomeText(item.address==""?I18n.T("未填写地址"):item.address+(String.IsNullOrEmpty(item.status)?"":"  ·  "+item.status),12,Palette.Muted(),false,true));
+            string remote=ServerInfoLine350(item);if(remote!="")info.Children.Add(HomeText(remote,12,Palette.Muted(),false,true));
             stack.Children.Add(row);var card=Card350(stack,new Thickness(14,12,14,12));card.BorderBrush=active?Palette.B(Palette.AccentHex):Palette.Border();Body.Children.Add(card);
         }
     }
@@ -37,6 +48,11 @@ string kind=item==prefs.bundled?I18n.T("本群"):ServerManifestChannel.IsAutoCac
         var head=new DockPanel{LastChildFill=true};var tile=ServerTile(item);DockPanel.SetDock(tile,Dock.Left);head.Children.Add(tile);
         string goLabel=item.source==""?(bundled||String.IsNullOrEmpty(item.address)?I18n.T("同步原版"):I18n.T("读取随服清单并同步")):item.installed==null?I18n.T("选择内容并同步"):I18n.T("预览更新与调整");var go=DsButton(goLabel,()=>SyncServer(false,false,false,true),"primary");go.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(go,Dock.Right);head.Children.Add(go);
         var lines=new StackPanel{VerticalAlignment=VerticalAlignment.Center};lines.Children.Add(HomeText(I18n.T("客户端整合包"),17,Palette.Text(),true));lines.Children.Add(HomeText(item.installed==null?version:content,13,Palette.Muted(),false,true));head.Children.Add(lines);Body.Children.Add(Card350(head,new Thickness(18,14,18,14)));
+        if(!bundled&&!String.IsNullOrEmpty(item.remoteCheckedAt)){
+            var infoCard=new StackPanel();infoCard.Children.Add(HomeText(I18n.T("服务器信息"),15,Palette.Text(),true));
+            var infoLine=HomeText(ServerInfoLine350(item),13,Palette.Muted(),false,true);infoLine.Margin=new Thickness(0,5,0,0);infoCard.Children.Add(infoLine);
+            Body.Children.Add(Card350(infoCard,new Thickness(17,13,17,13),true));
+        }
         string title=item.localRelease;string date="";string secondary="";string releaseNotes=null;string summary=item.announcement;
         if(bundled){try{var offer=StationFeed.Current(GameRoot,BuiltIn.Station,System.Threading.CancellationToken.None);var pack=offer.Pack;title=I18n.T("多人生存")+"  ·  "+pack.Minecraft;secondary=pack.Release;if(offer.Published==0)summary=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);else{summary=I18n.T("必备内容")+"   ·   "+String.Join(I18n.IsEnglish?", ":"、",pack.Items.Where(m=>m.Required).Take(4).Select(m=>m.Name));var changes=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);date=DateTimeOffset.FromUnixTimeSeconds(offer.Published).LocalDateTime.ToString("yyyy.MM.dd");if(!changes.EndsWith("本次签发未改变模组版本。",StringComparison.Ordinal))releaseNotes=changes;}}catch{summary=I18n.T("本机清单待核对，请重新检查。");}}
         var info=new StackPanel();info.Children.Add(HomeText(bundled?I18n.T("服务器特色"):I18n.T("本机同步记录"),15,Palette.Text(),true));

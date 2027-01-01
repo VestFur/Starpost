@@ -41,8 +41,10 @@ sealed partial class MainWindow {
         var item=SelectedServer;if(item==null)return;
         GameProfile activeProfile=null;
         bool returnDetail=tab==3, launchAfter=false;
+        ContentSyncPlan contentPlan=null;
+        ContentApplyReport contentResult=null;
         RunTask("准备同步服务器",async ct=>{
-            activeProfile=null;launchAfter=false;
+            activeProfile=null;launchAfter=false;contentPlan=null;contentResult=null;
             if(item!=SelectedServer||(item!=prefs.bundled&&item!=prefs.standalone&&!ValidServer(item)))throw new InvalidOperationException("服务器条目已变更，请重新选用。");
             var current=work;
             string directory=GameRoot,channel=prefs.channel;
@@ -58,7 +60,7 @@ sealed partial class MainWindow {
             if(!station&&!String.IsNullOrEmpty(item.address)&&(item.source==""||ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source))){
                 Progress("读取服务器随服清单",-1);
                 string previous=item.source;
-                item.source=await Task.Run(()=>RefreshServerSource(item.address,GameRoot,item.id,previous,ct),ct);
+                item.source=await Task.Run(()=>RefreshServerSource(item.address,GameRoot,item.id,previous,ct,manifestTestKey),ct);
                 ct.ThrowIfCancellationRequested();
             }
             if(item.source!=""){
@@ -108,6 +110,29 @@ sealed partial class MainWindow {
             var before=Library.ForServer(directory,item.id,pack.Minecraft,pack.Loader);
             if(!reuse&&before!=null&&Running(before))throw new InvalidOperationException("本版本正在运行，请先退出游戏。");
             bool register=selected!=null&&selected.AddAddress;
+            if(selected!=null&&!String.IsNullOrEmpty(item.source)){
+                Progress("核对随服内容",-1);
+                contentPlan=await PrepareContentSync(item,directory,before,ct);
+                ct.ThrowIfCancellationRequested();
+                if(contentPlan!=null&&contentPlan.Changes.Length>0){
+                    if(!await ConfirmContentSync(contentPlan,item.name,ct))throw new OperationCanceledException(ct);
+                    ct.ThrowIfCancellationRequested();
+                }
+            }
+            Func<Task> ApplyPendingContent=async ()=>{
+                if(contentPlan==null||contentPlan.Selected==null||contentPlan.Selected.Length==0)return;
+                var contentProfile=activeProfile??before;
+                var plan=contentPlan;
+                Progress("应用随服内容",-1);
+                var applied=await Task.Run(()=>ApplyContentSyncPlan(plan,contentProfile,directory,ct,(text,percent)=>{
+                    Dispatcher.BeginInvoke(new Action(()=>{
+                        if(current==work&&!ct.IsCancellationRequested&&!launching&&percent>=0)Progress(text,percent);
+                    }));
+                }),ct);
+                contentResult=applied;
+                if(applied!=null&&!String.IsNullOrEmpty(applied.Summary))
+                    report=String.IsNullOrEmpty(report)?applied.Summary:report+" · "+applied.Summary;
+            };
             if(!reuse&&selected==null){
                 var ok=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 DialogStart("同步原版到本机","请关闭游戏，同步期间勿启动本版本。个人存档和设置保留。");
@@ -173,13 +198,21 @@ sealed partial class MainWindow {
                 report="已同步到本机"+update.AddressNote+" · "+report;
                 }
                 if(selected!=null&&selected.Repairs!=null&&selected.Repairs.Required)report="已备份修复 · "+report;
-                if(partial){Progress(report,99);return;}
+                if(partial){
+                    await ApplyPendingContent();
+                    Progress(report,99);return;
+                }
             }
+            await ApplyPendingContent();
             if(!play||!Configured)return;
             activeProfile=activeProfile??before;
             if(activeProfile==null)throw new InvalidOperationException("本服尚未入库，请先重新同步。");
             Library.CheckManaged(directory,activeProfile);launchAfter=true;
         },false,false,()=>{
+            if(contentResult!=null&&contentResult.Failed>0){
+                ShowContentFailures(contentResult,activeProfile,item.address,launchAfter&&activeProfile!=null);
+                return;
+            }
             if(launchAfter&&activeProfile!=null)LaunchProfile(activeProfile,item.address);
             else if(returnDetail){serverFocus=item.id;Navigate(3);}
         });

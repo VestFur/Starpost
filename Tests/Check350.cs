@@ -297,7 +297,7 @@ sealed partial class MainWindow {
         Click350(w.Body,"游戏与启动");string launchSettings=Texts350(w.settingsHost);
         Check350.That(launchSettings.Contains("默认 Java（全局）")&&launchSettings.Contains("默认内存")&&launchSettings.Contains("默认 JVM 与游戏参数")&&launchSettings.Contains("单版本覆盖"),"launch settings separate global defaults from per-version overrides");
         Click350(w.Body,"安装与更新");string updateSettings=Texts350(w.settingsHost);
-        Check350.That(updateSettings.Contains("当前启动器 3.5.0；安装程序 3.5.0。")&&updateSettings.Contains("手动检查更新"),"update settings report launcher and installer 3.5.0");
+        Check350.That(updateSettings.Contains("当前启动器 3.5.1；安装程序 3.5.1。")&&updateSettings.Contains("手动检查更新"),"update settings report launcher and installer 3.5.1");
         Click350(w.Body,"外观与行为");
         // save failure: block the temporary settings file with a directory
         string diskBefore=File.ReadAllText(SettingsFile);string dirty=SettingsFile+".new";
@@ -357,7 +357,7 @@ sealed partial class MainWindow {
         Click350(taskHost,"重试");Pump350();
         Check350.That(retried&&taskHost.Visibility!=Visibility.Visible,"retrying a failed task closes the drawer and invokes the stored retry action");
         w.ShowTasks();Pump350();Capture350(shell,pictures,"350-Tasks-zh-dark");w.UI<Button>("TaskPanelClose").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();
-        // ---- Theme x language screenshots of the 3.5.0 surfaces ----
+        // ---- Theme x language screenshots of the 3.5.1 surfaces ----
         w.Dismiss();w.prefs.libraryId=p.id;w.manageId=null;w.serverFocus=null;w.accountTab350="";w.accountNotice350="";w.downloadMode350="online";w.settingsQuery="";Pump350();
         string[] langs={"zh","en"};string[] themes={"dark","light"};string[] pages={"home","accounts","manage","settings","download","downloadlocal","servers"};
         foreach(string lang in langs)foreach(string theme in themes)foreach(string pageName in pages)ShotIf(w,shell,pictures,lang,theme,pageName,"350-"+pageName+"-"+lang+"-"+theme);

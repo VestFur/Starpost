@@ -16,12 +16,13 @@ using System.Xml;
 namespace Starpost {
 // 签名应用更新的最小信任边界：清单必须先通过 RSA 公钥验签，之后才解析字段。
 public static class AppUpdates {
-    // ===== 生产配置占位（仓库未提供生产地址、公钥与证书） =====
-    // 发布前在构建时填入真实值；保持为空时，手动检查会提示尚未配置，启动检查静默跳过。
-    public const string ProductionManifestUrl = "";
-    public const string ProductionPublicKeyXml = "";
+    // ===== 生产更新源（签名清单与固定 RSA 公钥） =====
+    // 清单由更新发布私钥签名；下载包须通过摘要、Authenticode 与证书指纹核对。
+    // 配置缺失时，手动检查会说明原因，启动检查保留当前版本并跳过。
+    public const string ProductionManifestUrl = "https://raw.githubusercontent.com/VestFur/Starpost/main/updates/stable.json";
+    public const string ProductionPublicKeyXml = @"<RSAKeyValue><Modulus>mspUvCjshltufBqy5z+QzBrxGB/IUc3Xihp0LqhTHMSrSbMRCo5fuWfJsXG83tO5zXHWI2587+XUa/Ls1kF48zCc8SUC9MX4ORGjMK2lr6JZy0ZZc9q3JVXVxxnDNTFZVlkXlucBcvDCWTSJpGxmaIovry6EFNnManuHSqW/yfWV8DEGK09TRzl5rBnbyfCVDSc6Sp8CO6lppS14TtXnJIYe5hLwvoQ2hGnRlmj05f/m6gz/3na0f5dzZqlVwtsSTnhyrMaiVpO2nYuedlvZnufzIX29OqAfBXQaU/SRvKyYQk0yWpqkDPlpCgpzxSJjMWxqaueINl0hSK0aMJDT81utIdUzYPOvt/WHu0/ZNr7dE+2AorkxnyCpXs/s7NgXOdN0hKP3L8i5Nvb7bjL2hq/sBqo7mq/L8Q5fQOHPYrRfNUO/MsAkFMfve/iomQtwncEqUusgCeKDDWjumks/rhZOmfmHw1fbIixuX57A0gXHTJCIigY5Lu5/KExmsEf1</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
     public const string ProductionChannel = "stable";
-    public const string ProductionAllowedHosts = "";
+    public const string ProductionAllowedHosts = "raw.githubusercontent.com,github.com,*.githubusercontent.com";
 
     // 测试夹具可调整这些内部设置；生产界面与配置文件均不能写入。
     internal static string SettingManifestUrl = ProductionManifestUrl;
@@ -51,6 +52,7 @@ public static class AppUpdates {
     static readonly Regex VersionPattern = new Regex(@"\A[0-9]{1,3}(\.[0-9]{1,3}){1,3}\z", RegexOptions.CultureInvariant);
     static readonly Regex ChannelPattern = new Regex(@"\A[a-z0-9][a-z0-9._-]{0,31}\z", RegexOptions.CultureInvariant);
     static readonly Regex Sha256Pattern = new Regex(@"\A[0-9a-fA-F]{64}\z", RegexOptions.CultureInvariant);
+    static readonly Regex AllowedHostPattern = new Regex(@"\A(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     public static string Channel { get { return SettingChannel ?? ""; } }
     public static bool IsDownloading { get { return Thread.VolatileRead(ref downloading) != 0; } }
@@ -62,6 +64,11 @@ public static class AppUpdates {
             return "更新服务尚未配置：请在 Engine/AppUpdates.cs 中填写签名清单 HTTPS 地址、RSA 公钥、通道与允许的来源主机，再重新构建。";
         if (!ChannelPattern.IsMatch(SettingChannel))
             return "更新通道配置无效：只能使用小写字母、数字、点、下划线和连字符。";
+        try {
+            ValidateAllowedHosts(SettingAllowedHosts);
+            ValidatePublicKeyXml(SettingPublicKeyXml);
+            ParseSourceUri(SettingManifestUrl, false);
+        } catch (UpdateException ex) { return ex.Message; }
         return null;
     }
 
@@ -225,6 +232,16 @@ public static class AppUpdates {
                String.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
     }
 
+    static void ValidateAllowedHosts(string hosts) {
+        if (String.IsNullOrWhiteSpace(hosts)) throw new UpdateException("更新来源主机列表为空。");
+        string[] entries = hosts.Split(new char[] { ',', ';', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < entries.Length; i++) {
+            string entry = entries[i].Trim();
+            if (entry.Length == 0 || !AllowedHostPattern.IsMatch(entry))
+                throw new UpdateException("更新来源主机列表包含无效条目：" + entry + "。");
+        }
+    }
+
     static bool HostAllowed(string host) {
         if (String.IsNullOrWhiteSpace(SettingAllowedHosts)) return false;
         string target = host.TrimEnd('.').ToLowerInvariant();
@@ -348,14 +365,35 @@ public static class AppUpdates {
             if (doc.DocumentType != null) throw new UpdateException("更新公钥不能包含文档类型声明。");
             XmlElement root = doc.DocumentElement;
             if (root == null || root.Name != "RSAKeyValue") throw new UpdateException("更新公钥配置无效：需要 RSA 公钥 XML（RSAKeyValue）。");
+            int modulusCount = 0, exponentCount = 0;
             foreach (XmlNode node in root.ChildNodes) {
                 if (node.NodeType != XmlNodeType.Element) continue;
-                if (node.Name == "Modulus" || node.Name == "Exponent") continue;
+                if (node.Name == "Modulus") { modulusCount++; continue; }
+                if (node.Name == "Exponent") { exponentCount++; continue; }
                 throw new UpdateException("更新公钥只能包含 Modulus 与 Exponent，请勿填入私钥。");
             }
-            if (root["Modulus"] == null || root["Exponent"] == null) throw new UpdateException("更新公钥配置无效：缺少 Modulus 或 Exponent。");
+            if (modulusCount != 1 || exponentCount != 1) throw new UpdateException("更新公钥配置无效：必须且只能包含一个 Modulus 与一个 Exponent。");
+            byte[] modulus, exponent;
+            try {
+                XmlElement modulusNode = (XmlElement)root.SelectSingleNode("Modulus");
+                XmlElement exponentNode = (XmlElement)root.SelectSingleNode("Exponent");
+                if (HasElementChildren(modulusNode) || HasElementChildren(exponentNode))
+                    throw new UpdateException("更新公钥配置无效：Modulus 与 Exponent 必须是 Base64 文本。");
+                modulus = Convert.FromBase64String(modulusNode.InnerText.Trim());
+                exponent = Convert.FromBase64String(exponentNode.InnerText.Trim());
+            } catch (UpdateException) { throw; }
+            catch (Exception) { throw new UpdateException("更新公钥配置无效：Modulus 或 Exponent 不是有效的 Base64。"); }
+            if (modulus.Length < 256)
+                throw new UpdateException("更新公钥强度不足：至少需要 2048 位 RSA 公钥。");
+            if (exponent.Length == 0 || exponent.Length > 8 || (exponent[exponent.Length - 1] & 1) == 0 || (exponent.Length == 1 && exponent[0] == 1))
+                throw new UpdateException("更新公钥配置无效：Exponent 无效。");
         } catch (UpdateException) { throw; }
         catch (Exception) { throw new UpdateException("更新公钥配置无效：需要 RSA 公钥 XML（RSAKeyValue）。"); }
+    }
+
+    static bool HasElementChildren(XmlElement element) {
+        foreach (XmlNode child in element.ChildNodes) if (child.NodeType == XmlNodeType.Element) return true;
+        return false;
     }
 
     // ===== 下载、摘要与 Authenticode 校验 =====
@@ -447,7 +485,7 @@ public static class AppUpdates {
         string signer = null;
         Func<string, string> reader = InstallerSignerReader;
         try { if (reader != null) signer = reader(path); } catch { signer = null; }
-        if (String.IsNullOrEmpty(signer)) throw new UpdateException("安装包未通过 Windows 数字签名验证（未签名或证书链无效）。");
+        if (String.IsNullOrEmpty(signer)) throw new UpdateException("安装包未通过 Windows 数字签名验证（未签名、签名损坏或证书不可用）。");
         if (!String.Equals(signer.Trim(), update.SignerSha256, StringComparison.OrdinalIgnoreCase))
             throw new UpdateException("安装包签名证书指纹与签名清单不一致。");
     }
@@ -487,7 +525,8 @@ public static class AppUpdates {
     internal static string AuthenticodeSignerSha256(string path) {
         try {
             if (String.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-            if (!VerifyEmbeddedSignature(path)) return null;
+            int trust = VerifyEmbeddedSignature(path);
+            if (!IsAllowedAuthenticodeTrust(trust)) return null;
             X509Certificate cert = X509Certificate.CreateFromSignedFile(path);
             if (cert == null) return null;
             using (SHA256 sha = SHA256.Create()) return Hex(sha.ComputeHash(cert.GetRawCertData()));
@@ -522,7 +561,14 @@ public static class AppUpdates {
         public IntPtr pSignatureSettings;
     }
 
-    static bool VerifyEmbeddedSignature(string path) {
+    // Only a fully trusted signature (0) or an untrusted-root chain (CERT_E_UNTRUSTEDROOT) may proceed.
+    // In the latter case WinVerifyTrust still verified the file digest and signer signature; the
+    // caller must match the embedded certificate SHA-256 to the RSA-signed manifest before trusting it.
+    internal static bool IsAllowedAuthenticodeTrust(int hresult) {
+        return hresult == 0 || hresult == unchecked((int)0x800B0109);
+    }
+
+    internal static int VerifyEmbeddedSignature(string path) {
         IntPtr pPath = IntPtr.Zero, pFile = IntPtr.Zero, pData = IntPtr.Zero;
         try {
             pPath = Marshal.StringToHGlobalUni(path);
@@ -549,8 +595,8 @@ public static class AppUpdates {
             data.dwStateAction = 2;         // WTD_STATEACTION_CLOSE
             Marshal.StructureToPtr(data, pData, false);
             WinVerifyTrust(IntPtr.Zero, action, pData);
-            return result == 0;
-        } catch { return false; }
+            return result;
+        } catch { return -1; }
         finally {
             if (pData != IntPtr.Zero) Marshal.FreeHGlobal(pData);
             if (pFile != IntPtr.Zero) Marshal.FreeHGlobal(pFile);

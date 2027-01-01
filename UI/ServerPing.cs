@@ -114,25 +114,56 @@ static class ServerPing {
         }
         return data;
     }
-    static string Parse(Stream s,out string manifestJson){
+    internal sealed class PingInfo {
+        internal string Summary="未响应";
+        internal string ManifestJson;
+        internal string Description;
+        internal string VersionName;
+        internal bool Reachable;
+        internal int Online=-1,Max=-1,LatencyMs=-1;
+    }
+    static PingInfo Parse(Stream s){
+        var info=new PingInfo();
         var packet=new MemoryStream(Read(s,Var(s)),false);
         if(Var(packet)!=0)throw new InvalidDataException();
         int size=Var(packet);
         if(size!=packet.Length-packet.Position)throw new InvalidDataException();
+        info.Reachable=true;
         var json=new UTF8Encoding(false,true).GetString(Read(packet,size));
-        manifestJson=null;
         var data=new JavaScriptSerializer{RecursionLimit=16,MaxJsonLength=131072}.DeserializeObject(json) as Dictionary<string,object>;
         object obj,online,max,manifest;
         if(data==null||!(data.ContainsKey("version")||data.ContainsKey("players")||data.ContainsKey("description")))
             throw new InvalidDataException();
+        var version=data.TryGetValue("version",out obj)?obj as Dictionary<string,object>:null;
+        if(version!=null&&version.TryGetValue("name",out obj)&&obj is string)info.VersionName=CleanText((string)obj,64);
+        if(data.TryGetValue("description",out obj)){
+            if(obj is string)info.Description=CleanText((string)obj,120);
+            else{
+                var desc=obj as Dictionary<string,object>;
+                if(desc!=null&&desc.TryGetValue("text",out obj)&&obj is string)info.Description=CleanText((string)obj,120);
+            }
+        }
         if(data.TryGetValue("starpost:manifest",out manifest)&&manifest!=null){
-            try{manifestJson=new JavaScriptSerializer{RecursionLimit=20,MaxJsonLength=131072}.Serialize(manifest);}
-            catch{manifestJson=null;}
+            try{info.ManifestJson=new JavaScriptSerializer{RecursionLimit=20,MaxJsonLength=131072}.Serialize(manifest);}
+            catch{info.ManifestJson=null;}
         }
         var players=data.TryGetValue("players",out obj)?obj as Dictionary<string,object>:null;
-        if(players==null||!players.TryGetValue("online",out online)||!(online is int)||(int)online<0)return "在线 · 人数未公开";
-        bool limit=players.TryGetValue("max",out max)&&max is int&&(int)max>=0;
-        return "在线 "+online+(limit?" / "+max:"")+" 人";
+        if(players==null||!players.TryGetValue("online",out online)||!(online is int)||(int)online<0||(int)online>1000000){
+            info.Summary="在线 · 人数未公开";
+            return info;
+        }
+        info.Online=(int)online;
+        bool limit=players.TryGetValue("max",out max)&&max is int&&(int)max>=0&&(int)max<=1000000;
+        if(limit)info.Max=(int)max;
+        info.Summary="在线 "+info.Online+(limit?" / "+info.Max:"")+" 人";
+        return info;
+    }
+    static string CleanText(string value,int limit){
+        if(String.IsNullOrEmpty(value))return null;
+        var text=Regex.Replace(value,@"§.","");
+        text=Regex.Replace(text,@"[\x00-\x1f\x7f]+"," ");
+        text=Regex.Replace(text,@"\s+"," ").Trim();
+        return text.Length>limit?text.Substring(0,limit):text;
     }
     static bool ExactHost(IPAddress ip){
         if(ip.AddressFamily==AddressFamily.InterNetworkV6)
@@ -143,8 +174,13 @@ static class ServerPing {
         string ignored;return QueryWithManifest(endpoint,ct,out ignored);
     }
     internal static string QueryWithManifest(string endpoint,CancellationToken ct,out string manifestJson){
+        var info=Probe(endpoint,ct);
+        manifestJson=info.ManifestJson;
+        return info.Summary;
+    }
+    internal static PingInfo Probe(string endpoint,CancellationToken ct){
         const int budget=4000;
-        manifestJson=null;
+        var info=new PingInfo();
         try{
             var m=Regex.Match(endpoint??"",@"\A(?<name>[a-zA-Z0-9][a-zA-Z0-9.\-]{0,252}|\[[0-9a-fA-F:]+\])(?::(?<port>[0-9]{1,5}))?\z");
             if(!m.Success||Uri.CheckHostName(m.Groups["name"].Value)==UriHostNameType.Unknown)throw new InvalidDataException();
@@ -160,20 +196,20 @@ static class ServerPing {
                     if(!answer.Wait(budget,ct))throw new TimeoutException();
                     return answer.Result;
                 },new Random(Guid.NewGuid().GetHashCode()).Next);
-            }catch(TimeoutException){return "SRV 查询超时";}
-            catch{ct.ThrowIfCancellationRequested();return "SRV 解析失败，请稍后重试";}
-            if(selected==null)return "SRV 标记服务不可用";
+            }catch(TimeoutException){info.Summary="SRV 查询超时";return info;}
+            catch{ct.ThrowIfCancellationRequested();info.Summary="SRV 解析失败，请稍后重试";return info;}
+            if(selected==null){info.Summary="SRV 标记服务不可用";return info;}
             int port=selected.Port;
             ct.ThrowIfCancellationRequested();
             if(!IPAddress.TryParse(selected.Target,out target)){
                 int elapsed=(int)time.ElapsedMilliseconds;
-                if(elapsed>=budget)return "地址解析超时";
+                if(elapsed>=budget){info.Summary="地址解析超时";return info;}
                 var lookup=Dns.GetHostAddressesAsync(selected.Target);
-                try{if(!lookup.Wait(budget-elapsed,ct))return "地址解析超时";}
-                catch{ct.ThrowIfCancellationRequested();return "地址解析失败";}
+                try{if(!lookup.Wait(budget-elapsed,ct)){info.Summary="地址解析超时";return info;}}
+                catch{ct.ThrowIfCancellationRequested();info.Summary="地址解析失败";return info;}
                 target=Array.Find(lookup.Result,ExactHost);
             }
-            if(target==null||!ExactHost(target))return "地址不可用";
+            if(target==null||!ExactHost(target)){info.Summary="地址不可用";return info;}
             int left=budget-(int)time.ElapsedMilliseconds;
             if(left<=0)throw new TimeoutException();
             using(var client=new TcpClient(target.AddressFamily))
@@ -194,16 +230,19 @@ static class ServerPing {
                     Var(send,9);Var(send,1);send.Write(sample,0,sample.Length);
                     var ping=Stopwatch.StartNew();
                     send.WriteTo(link);
-                    string result=Parse(link,out manifestJson);
+                    var parsed=Parse(link);
+                    parsed.LatencyMs=-1;
                     try{
                         if(Var(link)!=9||Var(link)!=1)throw new InvalidDataException();
                         var pong=Read(link,8);
                         for(int i=0;i<8;i++)if(pong[i]!=sample[i])throw new InvalidDataException();
-                        return result+"  ·  "+Math.Max(1,ping.ElapsedMilliseconds)+" ms";
-                    }catch{return result+"  ·  延迟未知";}
+                        parsed.LatencyMs=Math.Max(1,(int)ping.ElapsedMilliseconds);
+                        parsed.Summary=parsed.Summary+"  ·  "+parsed.LatencyMs+" ms";
+                    }catch{parsed.Summary=parsed.Summary+"  ·  延迟未知";}
+                    return parsed;
                 }
             }
-        }catch{return "未响应";}
+        }catch{return info;}
     }
 }
 }

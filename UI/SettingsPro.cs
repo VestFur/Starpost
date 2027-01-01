@@ -190,7 +190,7 @@ sealed partial class MainWindow {
     void RenderUpdateSettings() {
         updateStatusBlock = HomeText(UpdateAutoStatusText(), 13, Palette.Muted());
         updateStatusBlock.Margin = new Thickness(0, 0, 0, 10);
-        Add(settingsHost, ProCard("版本与更新", "当前启动器 3.5.0；安装程序 3.5.0。安装更新不会代替开始游戏或修改版本。", updateStatusBlock, HomeButton("查看关于与版本信息", () => Navigate(9)), HomeButton("手动检查更新", CheckForUpdates, true)));
+        Add(settingsHost, ProCard("版本与更新", "当前启动器 3.5.1；安装程序 3.5.1。安装更新不会代替开始游戏或修改版本。", updateStatusBlock, HomeButton("查看关于与版本信息", () => Navigate(9)), HomeButton("手动检查更新", CheckForUpdates, true)));
     }
     void RenderAccountSettings() {
         Add(settingsHost, ProCard("游戏账户", (Configured ? I18n.T("微软登录已配置。") : I18n.T("微软登录尚未启用。")) + I18n.T("可管理微软账号、第三方认证账户、离线角色与正版启动器接力。"), HomeButton("前往游戏账户", () => Navigate(6), true)));

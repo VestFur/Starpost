@@ -62,7 +62,7 @@ public static partial class ServerManifest {
             shared.Add(key);return chosen;
         }
         void Scan(ZipArchive z,string top,bool personal,int depth){
-            Need(depth<=5&&entries.Count<512&&z.Entries.Count<=45000,"嵌入库过深或过多。");
+            Need(depth<=5&&entries.Count<512&&z.Entries.Count<=120000,"嵌入库过深或过多。");
             var e=z.GetEntry("fabric.mod.json");
             Need(e!=null&&e.Length<=Max&&z.Entries.Count(x=>x.FullName=="fabric.mod.json")==1,"无法核对 Fabric 嵌入库的身份。");
             Map data;

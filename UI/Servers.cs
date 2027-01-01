@@ -25,6 +25,16 @@ sealed class ServerEntry {
     public string address {get;set;}
     public string version {get;set;}
     public string source {get;set;}
+    public bool autoName {get;set;}
+    public string remoteCheckedAt {get;set;}
+    public string remoteDescription {get;set;}
+    public string remoteVersion {get;set;}
+    public int remoteOnline {get;set;}
+    public int remoteMax {get;set;}
+    public int remoteLatency {get;set;}
+    public int remoteManifestCount {get;set;}
+    public string remoteManifestVersion {get;set;}
+    public string remoteManifestLoader {get;set;}
     public string installed {get;set;}
     public string loader {get;set;}
     public string digest {get;set;}
@@ -44,6 +54,7 @@ sealed partial class MainWindow {
     const int ServerLimit=32;
     readonly CancellationTokenSource pingStop=new CancellationTokenSource();
     bool refreshing;
+    string manifestTestKey;
     ServerEntry SelectedServer {get{return (prefs.servers??new List<ServerEntry>()).FirstOrDefault(x=>x.id==prefs.selected)??(prefs.standard?null:prefs.solo?prefs.standalone:prefs.bundled);}}
     string ChannelName {get{return prefs.channel=="official"?"仅官方":prefs.channel=="bmclapi"?"国内镜像优先":"自动";}}
     static bool ValidSource(string value){
@@ -112,14 +123,14 @@ sealed partial class MainWindow {
             if(!pingStop.IsCancellationRequested&&tab==3)ListServers();
         }
     }
-    void SaveList(List<ServerEntry> next,string selected,bool home){
+    bool SaveList(List<ServerEntry> next,string selected,bool home){
         var previous=prefs.servers;string old=prefs.selected;bool oldStandard=prefs.standard,oldSolo=prefs.solo;
         prefs.servers=next;prefs.selected=selected;
         if(old!=null||selected!=null){prefs.standard=true;prefs.solo=false;}
         try{SavePreferences();}
-        catch{prefs.servers=previous;prefs.selected=old;prefs.standard=oldStandard;prefs.solo=oldSolo;Notice("未保存","请检查本机账户目录的写入权限。");return;}
+        catch{prefs.servers=previous;prefs.selected=old;prefs.standard=oldStandard;prefs.solo=oldSolo;Notice("未保存","请检查本机账户目录的写入权限。");return false;}
         Dismiss();report="";ready=false;
-        serverFocus=home?selected:null;Navigate(3);ReadStateLater();
+        serverFocus=home?selected:null;Navigate(3);ReadStateLater();return true;
     }
     void SelectServer(string id){SaveList(prefs.servers,id,true);}
     TextBox Field(string caption,string value,int limit,Panel parent=null){
@@ -138,12 +149,12 @@ sealed partial class MainWindow {
     }
     void EditServer(ServerEntry old,string import=null){
         if(old==null&&prefs.servers.Count>=ServerLimit){Notice("服务器列表已满","目前最多保留 32 个服务器。");return;}
-        DialogStart(old==null?"添加服务器":"编辑服务器","无端口的域名将原样交给 Java 版解析。选用后可查看整合包，再决定是否同步。");
+        DialogStart(old==null?"添加服务器":"编辑服务器","只填服务器地址即可。保存后会自动读取服务器信息与随服清单；确认内容前不会下载或改动版本。");
         bool bundled=old!=null&&old==prefs.bundled;
-        var name=Field("服务器名称",old==null?import==null?"":"导入的整合包":old.name,36);
+        var name=Field("服务器名称（可选）",old==null?import==null?"":"导入的整合包":old.name,36);
         string icon=old==null?null:old.iconPng;
         AddIconPicker(icon,(value)=>icon=value);
-        var address=Field("服址   ·   有整合包清单时可留空，稍后再填",old==null?"":old.address,260);
+        var address=Field("服务器地址",old==null?"":old.address,260);
         var version=bundled?new TextBox():Field("原版游戏版本   ·   留空跟随最新正式版",old==null?"":old.version,15);
         var source=bundled?new TextBox{Text=BuiltIn.Station}:Field("服主清单（可选）  ·  HTTPS 直链或本机 .json / .mrpack",old==null?import??"":old.source,1024);
         Action sync=()=>version.IsEnabled=String.IsNullOrWhiteSpace(source.Text);
@@ -155,18 +166,21 @@ sealed partial class MainWindow {
         });
         DockPanel.SetDock(browse,Dock.Right);Add(files,browse);
         browse.Visibility=bundled?Visibility.Collapsed:Visibility.Visible;
-        var hint=Copy(bundled?"本群更新使用固定签名渠道。":old==null?"先保存，再预览整合包。":"更换清单来源会重新核对，个人文件保留。",13,"#C1D0E9");
+        var hint=Copy(bundled?"本群更新使用固定签名渠道。":old==null?"名称可留空。保存后自动读取服务器信息；有随服清单时会显示全部项目供确认。":"更换地址或清单来源会重新核对，个人文件保留。",13,"#C1D0E9");
         hint.VerticalAlignment=VerticalAlignment.Center;Add(files,hint);Add(Dialog,files);
         var buttons=new List<Button>();
         if(old!=null&&!bundled)buttons.Add(ActionButton("移除",()=>RemoveServer(old)));
         buttons.Add(ActionButton("取消",Dismiss));
-        buttons.Add(ActionButton(old==null?"保存并选用":"保存",()=>{
+        buttons.Add(ActionButton(old==null?"保存并读取":"保存",()=>{
             string src=source.Text.Trim(),host=address.Text.Trim(),ver=src==""?version.Text.Trim():"";
-            var item=new ServerEntry{id=old==null?Guid.NewGuid().ToString("N"):old.id,name=name.Text.Trim(),address=host,source=src,version=ver};
+            string requestedName=name.Text.Trim();
+            bool keepAutoName=requestedName.Length==0||(old!=null&&old.autoName&&requestedName==old.name);
+            string fallbackName=host==""?"服务器":host.Length<=36?host:host.Substring(0,36);
+            var item=new ServerEntry{id=old==null?Guid.NewGuid().ToString("N"):old.id,name=requestedName.Length==0?fallbackName:requestedName,address=host,source=src,version=ver,autoName=keepAutoName};
             if(!ValidServer(item)){
                 hint.Foreground=Ink("#FFCA91");
-                hint.Text=item.name==""?"请填写服务器名称。":host==""&&src==""?"请至少填写服址或选择一份清单。":!AddressOk(host)?"请核对域名、IP 地址和端口。":
-                    !ValidSource(src)?"请选择本机清单或不带参数的 HTTPS 清单链接。":"请检查名称及正式版本号，如 26.4.1。";return;
+                hint.Text=host==""&&src==""?"请填写服务器地址或选择一份清单。":!AddressOk(host)?"请核对域名、IP 地址和端口。":
+                    !ValidSource(src)?"请选择本机清单或不带参数的 HTTPS 清单链接。":requestedName.Length>36?"服务器名称请控制在 36 个字符以内。":"请检查正式版本号，如 26.4.1。";return;
             }
             item.iconPng=icon;
             if(bundled){
@@ -179,7 +193,7 @@ sealed partial class MainWindow {
             var next=prefs.servers.ToList();
             if(old==null)next.Add(item);
             else{
-                if(old.address==host&&old.source==src&&old.version==ver){item=old.Copy();item.name=name.Text.Trim();if(refreshing)item.status=null;}
+                if(old.address==host&&old.source==src&&old.version==ver){item=old.Copy();item.name=requestedName.Length==0?item.name:requestedName;item.autoName=keepAutoName;if(refreshing)item.status=null;}
                 else {
                     // Keep only selection intent for this local server ID. Do not carry trust
                     // or installed-state markers across edits, even for a port-only change.
@@ -188,9 +202,52 @@ sealed partial class MainWindow {
                 }
                 item.iconPng=icon;next[next.IndexOf(old)]=item;
             }
-            SaveList(next,item.id,true);
+            bool discover=src==""&&host!=""&&(old==null||old.address!=host);
+            if(SaveList(next,item.id,true)&&discover)DiscoverServer350(item);
         },true));
         DialogActions(buttons.ToArray());name.Focus();
+    }
+    void DiscoverServer350(ServerEntry target,string testPublicKey=null){
+        if(preview||target==null||target==prefs.bundled||String.IsNullOrEmpty(target.address))return;
+        manifestTestKey=testPublicKey;
+        RunTask("读取服务器信息与随服清单",async ct=>{
+            Progress("正在读取服务器状态",-1);
+            var info=await Task.Run(()=>ServerPing.Probe(target.address,ct),ct);
+            ct.ThrowIfCancellationRequested();
+            if(!prefs.servers.Contains(target)&&target!=prefs.standalone)throw new InvalidOperationException("服务器条目已变更，请重新添加。");
+            target.status=info.Summary+"    "+DateTime.Now.ToString("HH:mm:ss");
+            if(!info.Reachable){
+                SavePreferences();
+                throw new InvalidDataException(I18n.T("未能读取服务器状态")+(I18n.IsEnglish?": ":"：")+I18n.T(info.Summary));
+            }
+            target.remoteCheckedAt=DateTime.Now.ToString("yyyy.MM.dd HH:mm");
+            target.remoteDescription=info.Description;
+            target.remoteVersion=info.VersionName;
+            target.remoteOnline=info.Online;
+            target.remoteMax=info.Max;
+            target.remoteLatency=info.LatencyMs;
+            if(target.autoName&&!String.IsNullOrEmpty(info.Description))
+                target.name=info.Description.Length<=36?info.Description:info.Description.Substring(0,36);
+            target.remoteManifestCount=0;target.remoteManifestVersion=null;target.remoteManifestLoader=null;
+            SavePreferences();
+            if(String.IsNullOrEmpty(info.ManifestJson)){
+                report="已读取服务器信息，服务器未提供随服清单。";
+                return;
+            }
+            Progress("正在校验随服清单",-1);
+            string cached=await Task.Run(()=>ServerManifestChannel.StoreManifest(info.ManifestJson,target.address,Path.Combine(GameRoot,"server-manifests"),target.id,ct,target.source,testPublicKey),ct);
+            ct.ThrowIfCancellationRequested();
+            var pack=await Task.Run(()=>ServerManifest.Load(cached,ct),ct);
+            target.source=cached;target.remoteManifestCount=pack.Items.Length;
+            target.remoteManifestVersion=pack.Minecraft;target.remoteManifestLoader=pack.Loader;
+            SavePreferences();
+            report=I18n.IsEnglish?"Server information and manifest read ("+target.remoteManifestCount+" items).":"已读取服务器信息与随服清单（"+target.remoteManifestCount+" 项）。";
+        },false,false,()=>{
+            if(ServerManifestChannel.IsAutoCachedSource(GameRoot,target.id,target.source))
+                SyncServer(false,false,false,false);
+            else
+                Notice("未提供随服清单","已读取服务器信息。该服务器没有提供可用的随服清单，可在服务器详情中手动同步原版。");
+        },true);
     }
 }
 }

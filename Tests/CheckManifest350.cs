@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -37,7 +38,56 @@ sealed partial class MainWindow {
     }
     static string TextsM350(DependencyObject root){var sb=new StringBuilder();GatherM350(root,sb);return sb.ToString();}
     static string PageM350(MainWindow w){return TextsM350(w.UI<StackPanel>("PageHeaderHost"))+"\n"+TextsM350(w.Body);}
-    public static void TestManifest350(string work,string shellFile){
+    static void GatherAllM350<T>(DependencyObject node,List<T> found) where T:DependencyObject{
+        if(node==null)return;var typed=node as T;if(typed!=null)found.Add(typed);
+        var panel=node as Panel;if(panel!=null){foreach(UIElement child in panel.Children)GatherAllM350(child,found);return;}
+        var border=node as Border;if(border!=null){GatherAllM350(border.Child,found);return;}
+        var content=node as ContentControl;if(content!=null){GatherAllM350(content.Content as DependencyObject,found);return;}
+        var decorator=node as Decorator;if(decorator!=null)GatherAllM350(decorator.Child,found);
+    }
+    static List<T> AllM350<T>(DependencyObject node) where T:DependencyObject{var found=new List<T>();GatherAllM350(node,found);return found;}
+    static Button ButtonM350(DependencyObject root,string label){foreach(var b in AllM350<Button>(root))if((b.Content as string)==label)return b;return null;}
+    static void ClickM350(Button button){if(button==null)throw new Exception("missing button");button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));PumpM350();}
+    static bool WaitUntilM350(Func<bool> done,int ms){var end=DateTime.Now.AddMilliseconds(ms);while(DateTime.Now<end){PumpM350();if(done())return true;Thread.Sleep(20);}PumpM350();return done();}
+    static string DialogText350(MainWindow w){return TextsM350(w.Dialog)+"\n"+TextsM350(w.UI<StackPanel>("DialogFooter"));}
+    static void TestDiscovery350(MainWindow w,string sandbox,string work,byte[] fixture){
+        I18n.Configure("zh");w.preview=false;
+        w.prefs.servers=new List<ServerEntry>();w.prefs.selected=null;w.prefs.standard=false;w.prefs.solo=false;w.SavePreferences();w.Navigate(3);PumpM350();
+        using(var plain=new MockManifest350(null,false)){
+            var edit=typeof(MainWindow).GetMethod("EditServer",BindingFlags.Instance|BindingFlags.NonPublic);
+            edit.Invoke(w,new object[]{null,null});PumpM350();
+            var boxes=AllM350<TextBox>(w.Dialog);var footer=w.UI<StackPanel>("DialogFooter");
+            CheckManifest350.That(boxes.Count==4&&boxes[0].Text==""&&boxes[1].Text==""&&ButtonM350(footer,"保存并读取")!=null,"address-only dialog starts with optional name and an empty address");
+            boxes[1].Text="127.0.0.1:"+plain.Port;
+            ClickM350(ButtonM350(footer,"保存并读取"));
+            bool notice=WaitUntilM350(delegate{return DialogText350(w).Contains("未提供随服清单");},9000);
+            var saved=w.prefs.servers.FirstOrDefault();
+            CheckManifest350.That(notice&&saved!=null&&saved.name=="Starpost R2 test"&&saved.autoName&&String.IsNullOrEmpty(saved.source)&&saved.remoteCheckedAt!=""&&saved.remoteDescription=="Starpost R2 test"&&saved.remoteVersion=="26.4.1"&&saved.remoteOnline==0&&saved.remoteMax==24&&saved.remoteLatency>=0&&saved.remoteManifestCount==0&&saved.status!=null&&saved.status.Contains("在线 0 / 24"),"saving an address alone probes the server and fills name, version, players, latency and status");
+            CheckManifest350.That(TextsM350(w.Dialog).Contains("已读取服务器信息。该服务器没有提供可用的随服清单，可在服务器详情中手动同步原版。"),"plain server reports that no server-provided manifest is available");
+            w.Dismiss();w.prefs.selected=saved.id;w.serverFocus=saved.id;w.Navigate(3);PumpM350();
+            string page=PageM350(w);
+            CheckManifest350.That(page.Contains("服务器信息")&&page.Contains("Starpost R2 test")&&page.Contains("在线人数：0 / 24")&&page.Contains("延迟：")&&page.Contains("未提供随服清单"),"server details show the populated remote summary without a manifest URL");
+        }
+        string pub;using(var key=CheckManifest350.NewKey(out pub)){
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            string env=CheckManifest350.Envelope(key,2,42,now-5,now+86400,fixture);
+            using(var marked=new MockManifest350(env,false)){
+                var target=new ServerEntry{id="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",name="loopback-name",address="127.0.0.1:"+marked.Port,autoName=true,source="",version="",installed=null,selectedMods=new string[0],knownMods=new string[0],installedMods=new Dictionary<string,string>()};
+                w.prefs.servers=new List<ServerEntry>{target};w.prefs.selected=target.id;w.prefs.standard=true;w.prefs.solo=false;w.SavePreferences();w.Navigate(3);
+                w.DiscoverServer350(target,pub);
+                bool plan=WaitUntilM350(delegate{return w.UI<Grid>("PlanOverlay").Visibility==Visibility.Visible;},9000);
+                string header=plan?TextsM350(w.UI<StackPanel>("PlanHeader")):"",body=plan?TextsM350(w.UI<StackPanel>("PlanBody")):"";
+                CheckManifest350.That(plan&&header.Contains("Starpost R2 test")&&header.Contains("26.4.1")&&header.Contains("在线人数：0 / 24")&&header.Contains("延迟：")&&header.Contains("随服清单 68 项"),"discovery verifies the signed manifest and opens the plan with server name, version, players, latency and 68 items");
+                CheckManifest350.That(body.Contains("Fabric API")&&target.remoteManifestCount==68&&target.remoteVersion=="26.4.1"&&target.remoteManifestLoader=="0.20.1"&&File.Exists(target.source)&&File.ReadAllText(IO.Combine(IO.GetDirectoryName(target.source),"seq.last")).Trim()=="42","the discovered manifest is cached and its 68 items render in the selection plan");
+                var cancel=ButtonM350(w.UI<StackPanel>("PlanHeader"),"取消");
+                ClickM350(cancel);
+                bool closed=WaitUntilM350(delegate{return w.work==null&&w.UI<Grid>("PlanOverlay").Visibility!=Visibility.Visible;},9000);
+                CheckManifest350.That(closed&&target.remoteManifestCount==68&&String.IsNullOrEmpty(target.installed),"canceling the auto-opened plan leaves the version untouched");
+            }
+        }
+        w.manifestTestKey=null;
+    }
+    public static void TestManifest350(string work,string shellFile,byte[] fixture){
         string sandbox=IO.Combine(work,"ui");Directory.CreateDirectory(sandbox);
         Grid shell;using(var f=File.OpenRead(shellFile))shell=(Grid)XamlReader.Load(f);
         var w=new MainWindow(shell,sandbox);w.preview=false;I18n.Configure("zh");
@@ -68,7 +118,9 @@ sealed partial class MainWindow {
         CheckManifest350.That(text.Contains("Read server manifest and sync")&&text.Contains("Server manifest: read on sync. If none is provided, sync vanilla."),"address-only server renders English automatic-manifest guidance");
         w.prefs.selected=w.prefs.bundled.id;w.serverFocus=null;w.Navigate(3);text=PageM350(w);
         CheckManifest350.That(text.Contains("This group  ·  26.4.1")&&!text.Contains("本群"),"bundled server label follows the selected language");
-        w.prefs.language="zh";w.ApplyPreferences();w.pingStop.Cancel();
+        w.prefs.language="zh";w.ApplyPreferences();
+        TestDiscovery350(w,sandbox,work,fixture);
+        w.pingStop.Cancel();
     }
 }
 internal sealed class MockManifest350 : IDisposable {
@@ -121,8 +173,8 @@ static class CheckManifest350 {
     internal static int DeadPort(){var l=new TcpListener(IPAddress.Loopback,0);l.Start();int p=((IPEndPoint)l.LocalEndpoint).Port;l.Stop();return p;}
     static string Hex(byte[] b){var sb=new StringBuilder(b.Length*2);for(int i=0;i<b.Length;i++)sb.Append(b[i].ToString("x2",Inv));return sb.ToString();}
     static string Digest(byte[] b){using(var h=SHA256.Create())return Hex(h.ComputeHash(b));}
-    static RSACng NewKey(out string pub){var r=new RSACng(3072);pub=Convert.ToBase64String(r.Key.Export(CngKeyBlobFormat.GenericPublicBlob));return r;}
-    static string Envelope(RSACng key,int version,long seq,long issued,long until,byte[] station,string release="r2-all"){
+    internal static RSACng NewKey(out string pub){var r=new RSACng(3072);pub=Convert.ToBase64String(r.Key.Export(CngKeyBlobFormat.GenericPublicBlob));return r;}
+    internal static string Envelope(RSACng key,int version,long seq,long issued,long until,byte[] station,string release="r2-all"){
         string schema=version==2?ServerManifestChannel.Schema2:ServerManifestChannel.Schema;
         string payload;
         if(version==2){
@@ -171,7 +223,7 @@ static class CheckManifest350 {
         root["mods"]=list.ToArray();
         return Utf.GetBytes(new JavaScriptSerializer{MaxJsonLength=262144}.Serialize(root));
     }
-    public static void Run(string work,byte[] fixture){
+    public static void Run(string work,byte[] fixture,string productionEnvelope){
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string pub,pub2;using(var key=NewKey(out pub))using(var other=NewKey(out pub2)){
             string env=Envelope(key,2,7,now-5,now+86400,fixture);
@@ -304,6 +356,11 @@ static class CheckManifest350 {
             That(!ServerManifestChannel.IsAutoCachedSource(gameRoot,id,IO.Combine(gameRoot,"server-manifests",id+"x","station-000000000003.json")),"sibling id prefix is not treated as automatic cache source");
             That(!ServerManifestChannel.IsAutoCachedSource(gameRoot,id,"https://example.com/station.json")&&!ServerManifestChannel.IsAutoCachedSource(gameRoot,id,IO.Combine(gameRoot,"manual.json")),"non-cache sources are not treated as automatic cache source");
             That(Rejects(delegate{ServerManifestChannel.Verify(env,"x",0,true,ServerManifestChannel.PublicKey);},"签名"),"production public key rejects an envelope signed by the temporary test key");
+            string production=File.ReadAllText(productionEnvelope,Utf);
+            string productionCache=IO.Combine(work,"production-cache","server-manifests");
+            string productionStation=ServerManifestChannel.StoreManifest(production,"mc.thsown.cfd",productionCache,"prodserver",new CancellationTokenSource(5000).Token);
+            var productionPack=ServerManifest.ParseStation(File.ReadAllBytes(productionStation),productionStation);
+            That(productionStation.EndsWith("station-000000000002.json")&&File.ReadAllText(IO.Combine(IO.GetDirectoryName(productionStation),"seq.last")).Trim()=="2"&&productionPack.Items.Length==68&&ServerManifest.Trusted(productionPack),"production-signed r2-all seq2 envelope caches through the default embedded key and yields 68 items");
         }
     }
     [STAThread] public static int Main(string[] args){
@@ -312,8 +369,8 @@ static class CheckManifest350 {
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             string work=IO.Combine(args[0],"manifest-work");if(Directory.Exists(work))Directory.Delete(work,true);Directory.CreateDirectory(work);
             byte[] fixture=File.ReadAllBytes(args[1]);
-            MainWindow.TestManifest350(work,args[2]);
-            Run(work,fixture);
+            MainWindow.TestManifest350(work,args[2],fixture);
+            Run(work,fixture,args[3]);
             Console.WriteLine("Total "+n);return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
     }

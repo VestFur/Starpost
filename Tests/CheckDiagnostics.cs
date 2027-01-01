@@ -31,7 +31,7 @@ sealed partial class MainWindow {
         shell.Measure(new Size(1240,760));shell.Arrange(new Rect(0,0,1240,760));shell.UpdateLayout();
         w.prefs.libraryId=p.id;w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="data";w.RefreshUI();CheckDiag.PumpDiag();
         string manage=CheckDiag.TextsDiag(w.view);
-        CheckDiag.That(manage.Contains("版本数据")&&manage.Contains("核对与维护"),"management shows the 3.5.0 version data tab");
+        CheckDiag.That(manage.Contains("版本数据")&&manage.Contains("核对与维护"),"management shows the 3.5.1 version data tab");
         var dataFocus=w.UI<StackPanel>("GameFocus");
         string instanceTab=CheckDiag.TextsDiag(dataFocus);
         CheckDiag.That(instanceTab.Contains("版本数据")&&instanceTab.Contains("日志与诊断"),"version data tab exposes the logs and diagnostics action");
@@ -52,7 +52,7 @@ sealed partial class MainWindow {
         CheckDiag.That(copied||copyFailed,"copy action reports its result");
         if(copied){
             string clip="";try{clip=Clipboard.GetText()??"";}catch{}
-            CheckDiag.That(clip.Contains("群星驿站 3.5.0 诊断摘要"),"clipboard receives the redacted summary");
+            CheckDiag.That(clip.Contains("群星驿站 3.5.1 诊断摘要"),"clipboard receives the redacted summary");
             CheckDiag.NoSecrets(clip,"clipboard summary is redacted");
         }
         ClickFooterDiag(w,"刷新");
@@ -82,8 +82,8 @@ sealed partial class MainWindow {
         CheckDiag.CaptureDiag(shell,pictures,"DiagnosticsEnglish");
         CheckDiag.That(File.Exists(Path.Combine(pictures,"DiagnosticsEnglish.png"))&&new FileInfo(Path.Combine(pictures,"DiagnosticsEnglish.png")).Length>10000,"English diagnostics screenshot captured");
         var enReport=Diagnostics.Read(root,p);
-        CheckDiag.That(enReport.SummaryText.StartsWith("Starpost 3.5.0 diagnostic summary")&&enReport.SummaryText.Contains("========== Environment ==========")&&enReport.SummaryText.Contains("========== Instance settings ==========")&&enReport.SummaryText.Contains("========== Errors and crash summary ==========")&&enReport.SummaryText.Contains("========== Redacted logs =========="),"English diagnostic summary sections are localized");
-        CheckDiag.That(enReport.EnvironmentText.Contains("Application: Starpost 3.5.0")&&enReport.EnvironmentText.Contains("Physical memory:")&&enReport.ErrorSummary.StartsWith("Errors and crash summary (newest first)")&&!enReport.SummaryText.Contains("========== 环境信息 ==========")&&!enReport.ErrorSummary.Contains("错误与崩溃摘要"),"English diagnostic environment and errors are localized");
+        CheckDiag.That(enReport.SummaryText.StartsWith("Starpost 3.5.1 diagnostic summary")&&enReport.SummaryText.Contains("========== Environment ==========")&&enReport.SummaryText.Contains("========== Instance settings ==========")&&enReport.SummaryText.Contains("========== Errors and crash summary ==========")&&enReport.SummaryText.Contains("========== Redacted logs =========="),"English diagnostic summary sections are localized");
+        CheckDiag.That(enReport.EnvironmentText.Contains("Application: Starpost 3.5.1")&&enReport.EnvironmentText.Contains("Physical memory:")&&enReport.ErrorSummary.StartsWith("Errors and crash summary (newest first)")&&!enReport.SummaryText.Contains("========== 环境信息 ==========")&&!enReport.ErrorSummary.Contains("错误与崩溃摘要"),"English diagnostic environment and errors are localized");
         ClickFooterDiag(w,"Export package");
         string enNotice=TextsAllDiag(w);
         CheckDiag.That(enNotice.Contains("Preview mode")&&enNotice.Contains("Preview mode does not write a package.")&&enNotice.Contains("Close"),"English preview export notice");
@@ -265,8 +265,8 @@ static class CheckDiag {
             NoSecrets(report.LatestTail,"latest tail is redacted");
             foreach(var log in report.Logs)NoSecrets(log.Text,"log "+log.Name+" is redacted");
             foreach(var c in report.Crashes)NoSecrets(c.Excerpt,"crash excerpt is redacted");
-            That(report.SummaryText.StartsWith("群星驿站 3.5.0 诊断摘要")&&report.SummaryText.Contains("原始日志未修改")&&report.SummaryText.Contains("========== 环境信息 ==========")&&report.SummaryText.Contains("========== 版本配置 ==========")&&report.SummaryText.Contains("========== 错误与崩溃摘要 ==========")&&report.SummaryText.Contains("========== 脱敏日志 =========="),"summary has header, environment, settings, errors and logs sections");
-            That(report.EnvironmentText.Contains("应用: 群星驿站 3.5.0")&&report.EnvironmentText.Contains("Java 版本: 21.0.5")&&report.EnvironmentText.Contains("fixture-jdk")&&report.EnvironmentText.Contains("物理内存:")&&report.EnvironmentText.Contains(".NET Framework")&&report.EnvironmentText.Contains("系统:"),"environment includes version, OS, memory and Java info");
+            That(report.SummaryText.StartsWith("群星驿站 3.5.1 诊断摘要")&&report.SummaryText.Contains("原始日志未修改")&&report.SummaryText.Contains("========== 环境信息 ==========")&&report.SummaryText.Contains("========== 版本配置 ==========")&&report.SummaryText.Contains("========== 错误与崩溃摘要 ==========")&&report.SummaryText.Contains("========== 脱敏日志 =========="),"summary has header, environment, settings, errors and logs sections");
+            That(report.EnvironmentText.Contains("应用: 群星驿站 3.5.1")&&report.EnvironmentText.Contains("Java 版本: 21.0.5")&&report.EnvironmentText.Contains("fixture-jdk")&&report.EnvironmentText.Contains("物理内存:")&&report.EnvironmentText.Contains(".NET Framework")&&report.EnvironmentText.Contains("系统:"),"environment includes version, OS, memory and Java info");
             string userProfile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             That(String.IsNullOrEmpty(userProfile)||!report.EnvironmentText.Contains(userProfile),"environment path hides the profile directory");
             var map=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(report.InstanceText);
@@ -302,9 +302,9 @@ static class CheckDiag {
             That(Text(pkg,"instance.json")==report.InstanceText,"package instance settings match the report");
             string envPkg=System.Text.RegularExpressions.Regex.Replace(Text(pkg,"environment.txt"),"(进程工作集|物理内存):[^\\r\\n]*","");
             string envRep=System.Text.RegularExpressions.Regex.Replace(report.EnvironmentText,"(进程工作集|物理内存):[^\\r\\n]*","");
-            That(envPkg==envRep&&Text(pkg,"environment.txt").Contains("应用: 群星驿站 3.5.0")&&Text(pkg,"environment.txt").Contains("Java 版本: 21.0.5")&&Text(pkg,"environment.txt").Contains("物理内存:"),"package environment matches the report apart from live memory figures");
+            That(envPkg==envRep&&Text(pkg,"environment.txt").Contains("应用: 群星驿站 3.5.1")&&Text(pkg,"environment.txt").Contains("Java 版本: 21.0.5")&&Text(pkg,"environment.txt").Contains("物理内存:"),"package environment matches the report apart from live memory figures");
             That(Text(pkg,"errors.txt")==report.ErrorSummary,"package error summary matches the report");
-            That(Text(pkg,"summary.txt").StartsWith("群星驿站 3.5.0 诊断摘要")&&Text(pkg,"summary.txt").Contains("========== 脱敏日志 =========="),"package summary carries the report sections");
+            That(Text(pkg,"summary.txt").StartsWith("群星驿站 3.5.1 诊断摘要")&&Text(pkg,"summary.txt").Contains("========== 脱敏日志 =========="),"package summary carries the report sections");
             for(int i=0;i<originals.Length;i++){
                 string f=originals[i];
                 That(beforeBytes[f].SequenceEqual(File.ReadAllBytes(f)),"export does not modify source log: "+Path.GetFileName(f));
@@ -321,7 +321,7 @@ static class CheckDiag {
             string emptyZip=Diagnostics.Export(root,empty,Path.Combine(baseDir,"empty-export"),null,CancellationToken.None);
             var emptyPkg=ReadZip(emptyZip);
             That(emptyPkg.ContainsKey("summary.txt")&&emptyPkg.Count==4&&!emptyPkg.Keys.Any(k=>k.StartsWith("logs/")),"package without logs still contains reports only");
-            That(Text(emptyPkg,"summary.txt").Contains("未发现日志文件")&&Text(emptyPkg,"summary.txt").Contains("群星驿站 3.5.0 诊断摘要"),"package without logs records the absence");
+            That(Text(emptyPkg,"summary.txt").Contains("未发现日志文件")&&Text(emptyPkg,"summary.txt").Contains("群星驿站 3.5.1 诊断摘要"),"package without logs records the absence");
 
             // Large logs: per-file tail limit and 2 MiB summary cap.
             var big=new GameProfile{id=Guid.NewGuid().ToString("N"),schema=1,name="大日志实例",mc="1.21.1",loader="0.16.14"};

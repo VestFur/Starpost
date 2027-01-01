@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='SPM350-') as d:
               '/resource:'+str(root/'assets/StarpostTitleAgent.jar')+',Starpost.TitleAgent.jar',
               '/target:exe','/main:Starpost.CheckManifest350','/out:'+str(exe),
               app,root/'Tests/CheckManifest350.cs',*[root/x for x in Build.SOURCES]],out)
-    run=subprocess.run([str(exe),str(out),str(root/'Tests/Fixtures/station-r2-68.json'),str(root/'UI/Shell.xaml')],cwd=out,timeout=240,env={**os.environ,'STARPOST_LOCAL_MUSIC_ONLY':'1','STARPOST_TEST_HOME':str(out/'home')},capture_output=True)
+    run=subprocess.run([str(exe),str(out),str(root/'Tests/Fixtures/station-r2-68.json'),str(root/'UI/Shell.xaml'),str(root/'Tests/Fixtures/server-manifest-r2-seq2.json')],cwd=out,timeout=240,env={**os.environ,'STARPOST_LOCAL_MUSIC_ONLY':'1','STARPOST_TEST_HOME':str(out/'home')},capture_output=True)
     stdout=run.stdout.decode('utf8','replace');stderr=run.stderr.decode('utf8','replace')
     print(stdout,end='');print(stderr,end='',file=sys.stderr)
     (outdir/'CheckManifest350.log').write_text(stdout+('\n--- stderr ---\n'+stderr if stderr else ''),'utf8')

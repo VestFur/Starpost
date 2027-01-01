@@ -52,7 +52,7 @@ public static class ThirdParty {
     }
     static string Post(string url,object payload,CancellationToken ct,out int code){
         var req=(HttpWebRequest)WebRequest.Create(url);req.Method="POST";req.ContentType="application/json; charset=utf-8";req.Accept="application/json";
-        req.UserAgent="Starpost/3.5.0 (Windows; third-party account)";req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.CookieContainer=null;req.Timeout=req.ReadWriteTimeout=15000;
+        req.UserAgent="Starpost/3.5.1 (Windows; third-party account)";req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.CookieContainer=null;req.Timeout=req.ReadWriteTimeout=15000;
         var raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(payload));req.ContentLength=raw.Length;
         try{using(ct.Register(req.Abort)){using(var s=req.GetRequestStream())s.Write(raw,0,raw.Length);using(var res=(HttpWebResponse)req.GetResponse()){code=(int)res.StatusCode;if(res.ContentLength>2097152)throw new Auth.LoginError("认证服务返回过大。");using(var s=res.GetResponseStream())return ReadLimited(s,2097152);}}}
         catch(WebException we){var r=we.Response as HttpWebResponse;if(r!=null){code=(int)r.StatusCode;r.Close();}else code=0;throw new Auth.LoginError(code==401||code==403?"账号或密码未通过认证服务核验。":"无法连接第三方认证服务，请核对地址与网络。");}

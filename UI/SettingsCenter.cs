@@ -101,7 +101,7 @@ sealed partial class MainWindow {
             e.Add(new SettingEntry{Title="最小化到托盘",Detail=prefs.trayOnMinimize?"最小化时收起到通知区域，可从托盘图标恢复。":"关闭后最小化保留在任务栏。",ActionLabel=prefs.trayOnMinimize?"停用":"启用",Action=ToggleTray,Reset=()=>ApplyPreferenceChange(()=>{prefs.trayOnMinimize=false;})});
             e.Add(new SettingEntry{Title="启动时自动检查并下载更新",Detail=prefs.checkUpdates?"启动时读取签名清单；发现新版本后在后台下载并校验，安装前由你确认。":"自动更新已关闭；仍可手动检查更新。",ActionLabel=prefs.checkUpdates?"停用":"启用",Action=ToggleCheckUpdates,Reset=()=>ApplyPreferenceChange(()=>{prefs.checkUpdates=true;})});
         }else if(section=="update"){
-        e.Add(new SettingEntry{Title="当前版本",Detail="群星驿站 3.5.0  ·  安装器版本 3.5.0",ActionLabel="关于",Action=()=>Navigate(9)});
+        e.Add(new SettingEntry{Title="当前版本",Detail="群星驿站 3.5.1  ·  安装器版本 3.5.1",ActionLabel="关于",Action=()=>Navigate(9)});
             e.Add(new SettingEntry{Title="手动检查更新",Detail="读取签名更新清单；下载并通过签名校验后，由你选择是否打开安装向导。",ActionLabel="检查",Action=CheckForUpdates});
         }else if(section=="account"){
             e.Add(new SettingEntry{Title="游戏账户",Detail=(Configured?I18n.T("微软登录已配置。"):I18n.T("微软登录尚未启用。"))+I18n.T("可管理离线角色与正版启动器接力。"),ActionLabel="管理",Action=()=>Navigate(6),Gold=true});
