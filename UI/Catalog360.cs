@@ -16,7 +16,7 @@ sealed partial class MainWindow {
         try{catalog360=await Task.Run(()=>Engine.LibraryCatalog(CancellationToken.None));}
         catch{catalogError=L("版本列表读取失败，请检查网络。","Could not load the catalog. Check your connection.");}
         finally{catalogLoading=false;}
-        if(IsLoaded&&!OverlayVisible&&work==null&&tab==8&&downloadSection=="game"&&downloadMode350!="local")DownloadPagePro();
+        if(IsLoaded&&!OverlayVisible&&tab==8&&downloadSection=="game"&&downloadMode350!="local")DownloadPagePro();
     }
     void Catalog360(){
         if(catalog360==null){

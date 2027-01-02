@@ -108,7 +108,7 @@ sealed partial class MainWindow {
         string rootUpdates = AppUpdates.UpdatesRoot();
         if (Directory.Exists(rootUpdates)) foreach (string stale in Directory.GetDirectories(rootUpdates)) {
             string label = Path.GetFileName(stale);
-            foreach (string fixture in new[] { "3.6.2", "3.6.3", "3.6.4", "3.6.5", "3.6.6" })
+            foreach (string fixture in new[] { "3.7.1", "3.7.2", "3.7.3", "3.7.4", "3.7.5" })
                 if (label.StartsWith("update-" + fixture + "-", StringComparison.OrdinalIgnoreCase)) { try { Directory.Delete(stale, true); } catch { } }
         }
         int baseDirs = CountUpdateDirs();
@@ -159,13 +159,13 @@ sealed partial class MainWindow {
                 AppUpdates.SettingAllowedHosts = "127.0.0.1";
                 AppUpdates.SettingAllowLoopbackHttpForTests = true;
                 AppUpdates.InstallerSignerReader = delegate(string path) { return signerSha; };
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.2", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "界面测试更新说明。", "2027-01-01T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.7.1", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "界面测试更新说明。", "2027-01-01T00:00:00Z")));
 
                 // 2) Manual check finds a signed newer version and shows manifest facts without downloading.
                 w.CheckForUpdates();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("发现新版本"); }, 5000), "manual check opens update dialog");
                 string found = DialogUpd(w);
-                CheckUpdatesUI.That(found.Contains("群星驿站 3.6.2") && found.Contains("stable") && found.Contains("界面测试更新说明") && found.Contains("下载并校验") && found.Contains("稍后") && found.Contains("不会自动安装"), "update dialog shows signed manifest facts and choices");
+                CheckUpdatesUI.That(found.Contains("群星驿站 3.7.1") && found.Contains("stable") && found.Contains("界面测试更新说明") && found.Contains("下载并校验") && found.Contains("稍后") && found.Contains("不会自动安装"), "update dialog shows signed manifest facts and choices");
                 CheckUpdatesUI.That(!AppUpdates.IsDownloading && CountUpdateDirs() == baseDirs, "checking for updates does not download");
                 CaptureUpd(shell, Path.Combine(pictures, "UpdateFound.png"));
                 ClickDialogUpd(w, "稍后");
@@ -193,9 +193,9 @@ sealed partial class MainWindow {
 
                 // 4b) Disk cache is reused after in-memory state is cleared (as on a new launch).
                 w.verifiedUpdate = null; w.verifiedInstallerPath = null;
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.2", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "界面测试更新说明。", "2027-01-01T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.7.1", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "界面测试更新说明。", "2027-01-01T00:00:00Z")));
                 w.CheckForUpdates();
-                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.6.2"); }, 5000), "manual check reuses verified package from disk cache");
+                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.7.1"); }, 5000), "manual check reuses verified package from disk cache");
                 CheckUpdatesUI.That(CountUpdateDirs() == baseDirs + 1, "disk cache reuse downloads nothing");
                 ClickDialogUpd(w, "关闭");
 
@@ -206,22 +206,22 @@ sealed partial class MainWindow {
                 Thread.Sleep(120); PumpUpd();
                 CheckUpdatesUI.That(!w.updateChecking && !w.OverlayVisible && CountUpdateDirs() == beforeOff, "startup check skipped when preference is off");
                 w.prefs.checkUpdates = true;
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.1", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "已是当前版本。", "2027-01-01T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.7.0", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "已是当前版本。", "2027-01-01T00:00:00Z")));
                 w.StartupUpdateCheck();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return !w.updateChecking && w.updateAutoStage == "latest"; }, 5000), "startup check with no newer version completes silently");
                 CheckUpdatesUI.That(!w.OverlayVisible && CountUpdateDirs() == beforeOff && !AppUpdates.IsDownloading, "startup no-update neither downloads nor opens a dialog");
-                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("当前已是最新版本 3.6.1"), "startup status confirms current version");
+                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("当前已是最新版本 3.7.0"), "startup status confirms current version");
                 w.CheckForUpdates();
-                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("当前已是最新版本 3.6.1"); }, 5000), "manual check with no newer version gives explicit feedback");
+                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("当前已是最新版本 3.7.0"); }, 5000), "manual check with no newer version gives explicit feedback");
                 ClickDialogUpd(w, "关闭");
 
                 // 6) Startup automatically downloads and verifies a newer release, then asks before installation.
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.3", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "启动自动更新说明。", "2027-01-02T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.7.2", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "启动自动更新说明。", "2027-01-02T00:00:00Z")));
                 w.StartupUpdateCheck();
-                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.6.3"); }, 10000), "startup check downloads and verifies new version in background");
+                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.7.2"); }, 10000), "startup check downloads and verifies new version in background");
                 CheckUpdatesUI.That(!DialogUpd(w).Contains("发现新版本") && DialogUpd(w).Contains("打开安装向导") && DialogUpd(w).Contains("不会自动运行"), "automatic update only offers the installer and never runs it");
                 CheckUpdatesUI.That(CountUpdateDirs() == baseDirs + 2 && w.updateDownload == null && !AppUpdates.IsDownloading, "automatic update leaves one verified cache directory");
-                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("更新 3.6.3 已准备就绪"), "update panel reports ready version");
+                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("更新 3.7.2 已准备就绪"), "update panel reports ready version");
                 ClickDialogUpd(w, "关闭");
 
                 // 6b) Startup timeout gives truthful non-blocking status and keeps the current version.
@@ -232,7 +232,7 @@ sealed partial class MainWindow {
                 server.Handler = delegate(NetworkStream s, string path) { if (path == "/hang.json") { Thread.Sleep(2000); return; } routes.Handle(s, path); };
                 w.StartupUpdateCheck();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return !w.updateChecking && w.updateAutoStage == "failed"; }, 6000), "startup timeout records failure");
-                CheckUpdatesUI.That(!w.OverlayVisible && CountUpdateDirs() == beforeHang && w.UpdateAutoStatusText().Contains("检查更新超时") && w.UpdateAutoStatusText().Contains("当前版本 3.6.1 可继续使用"), "startup timeout keeps current version and explains the failure in settings");
+                CheckUpdatesUI.That(!w.OverlayVisible && CountUpdateDirs() == beforeHang && w.UpdateAutoStatusText().Contains("检查更新超时") && w.UpdateAutoStatusText().Contains("当前版本 3.7.0 可继续使用"), "startup timeout keeps current version and explains the failure in settings");
                 w.SetUpdateAutoStage("idle", "", "");
                 AppUpdates.SettingManifestTimeoutMs = savedTimeout;
                 AppUpdates.SettingManifestUrl = baseUrl + "/manifest.json";
@@ -251,7 +251,7 @@ sealed partial class MainWindow {
                 // 7) Failed download is cleaned up, reports failure, and "Retry download" succeeds without another check.
                 int beforeFail = CountUpdateDirs();
                 routes.FailNextDownload = true;
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.5", "stable", baseUrl + "/fail.exe", packageSha, signerSha, package.Length, "失败重试夹具。", "2027-01-03T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.7.4", "stable", baseUrl + "/fail.exe", packageSha, signerSha, package.Length, "失败重试夹具。", "2027-01-03T00:00:00Z")));
                 w.CheckForUpdates();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("发现新版本"); }, 5000), "failed-download fixture opens update dialog");
                 ClickDialogUpd(w, "下载并校验");
@@ -260,13 +260,13 @@ sealed partial class MainWindow {
                 CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("自动更新未完成"), "background status records download failure for the update panel");
                 routes.FailNextDownload = false;
                 ClickDialogUpd(w, "重试下载");
-                CheckUpdatesUI.That(PumpUpdUntil(delegate { return DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.6.5"); }, 10000), "retry download verifies the package");
+                CheckUpdatesUI.That(PumpUpdUntil(delegate { return DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.7.4"); }, 10000), "retry download verifies the package");
                 CheckUpdatesUI.That(CountUpdateDirs() == beforeFail + 1, "retry leaves one verified cache directory");
                 ClickDialogUpd(w, "关闭");
 
                 // 8) Cancel while downloading cleans partial cache and never offers the installer.
                 int beforeSlow = CountUpdateDirs();
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.4", "stable", baseUrl + "/slow.exe", packageSha, signerSha, package.Length, "慢速下载夹具。", "2027-01-03T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.7.3", "stable", baseUrl + "/slow.exe", packageSha, signerSha, package.Length, "慢速下载夹具。", "2027-01-03T00:00:00Z")));
                 w.CheckForUpdates();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("发现新版本"); }, 5000), "slow manifest opens update dialog");
                 ClickDialogUpd(w, "下载并校验");
@@ -286,20 +286,20 @@ sealed partial class MainWindow {
 
                 // 9) Background download is non-modal; ready prompt waits for a blocking notice to close.
                 routes.HalfSent.Reset(); routes.ReleaseSlow.Reset();
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.6", "stable", baseUrl + "/slow.exe", packageSha, signerSha, package.Length, "后台更新夹具。", "2027-01-04T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.7.5", "stable", baseUrl + "/slow.exe", packageSha, signerSha, package.Length, "后台更新夹具。", "2027-01-04T00:00:00Z")));
                 int beforeBg = CountUpdateDirs();
                 w.StartupUpdateCheck();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.updateDownload != null && routes.HalfSent.IsSet; }, 5000), "startup background download begins without a dialog");
-                CheckUpdatesUI.That(!w.OverlayVisible && w.updateAutoStage == "downloading" && w.UpdateAutoStatusText().Contains("正在后台下载更新 3.6.6"), "background download reports status without blocking");
+                CheckUpdatesUI.That(!w.OverlayVisible && w.updateAutoStage == "downloading" && w.UpdateAutoStatusText().Contains("正在后台下载更新 3.7.5"), "background download reports status without blocking");
                 CheckUpdatesUI.That(CountUpdateDirs() == beforeBg + 1, "background download uses one temp directory");
                 w.CheckForUpdates(); PumpUpd();
                 CheckUpdatesUI.That(w.OverlayVisible && DialogUpd(w).Contains("已有更新正在下载"), "manual check during background download explains wait");
                 routes.ReleaseSlow.Set();
-                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.updateDownload == null && w.verifiedUpdate != null && w.verifiedUpdate.Version == "3.6.6"; }, 10000), "background download verifies while overlay is open");
+                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.updateDownload == null && w.verifiedUpdate != null && w.verifiedUpdate.Version == "3.7.5"; }, 10000), "background download verifies while overlay is open");
                 CheckUpdatesUI.That(w.OverlayVisible && DialogUpd(w).Contains("已有更新正在下载") && !DialogUpd(w).Contains("更新已校验"), "ready prompt waits until blocking dialog closes");
-                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("更新 3.6.6 已准备就绪"), "settings status records ready background update");
+                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("更新 3.7.5 已准备就绪"), "settings status records ready background update");
                 ClickDialogUpd(w, "关闭");
-                CheckUpdatesUI.That(w.OverlayVisible && DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.6.6"), "closing blocking dialog presents the verified update prompt");
+                CheckUpdatesUI.That(w.OverlayVisible && DialogUpd(w).Contains("更新已校验") && DialogUpd(w).Contains("3.7.5"), "closing blocking dialog presents the verified update prompt");
                 CheckUpdatesUI.That(CountUpdateDirs() == beforeBg + 1, "background update leaves exactly one verified cache directory");
                 ClickDialogUpd(w, "关闭");
                 w.Close();

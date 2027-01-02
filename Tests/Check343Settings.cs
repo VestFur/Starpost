@@ -258,7 +258,7 @@ sealed partial class MainWindow {
         // -- per-instance launch settings: three modes --
         w.downloadSection="game";w.Navigate(7);Pump343S();
         w.manageId=legacy.id;w.RefreshShelf();Pump343S();w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        var fx=w.UI<StackPanel>("GameFocus");string launch=Texts343S(fx);
+        var fx=w.UI<Grid>("GameFocus");string launch=Texts343S(fx);
         HasText343S(launch,"Java 运行环境","instance launch shows Java runtime card");
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：跟随全局 · Java 17.0.9  ·  "+fake17,"instance launch shows required major and actual resolved version+path for inherit");
         Check343Settings.That(Button343(fx,"跟随全局")!=null&&Button343(fx,"自动选择")!=null&&Button343(fx,"浏览 javaw.exe")!=null,"version launch exposes follow-global / auto / custom javaw controls");
@@ -266,39 +266,39 @@ sealed partial class MainWindow {
         Capture343S(shell,pictures,"03-ManageLaunch-InheritAuto-Dark");
         Click343(fx,"自动选择");Pump343S();
         Check343Settings.That(Library.SettingsFor(sandbox,legacy.id).javaMode=="auto","clicking auto persists javaMode=auto");
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：自动选择 · Java 17.0.9  ·  "+fake17,"auto mode UI shows detected runtime version+path");
         w.prefs.defaultJava=fakeGlobal17;w.ApplyPreferences();w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         Check343Settings.That(launch.Contains("需要 Java 17 x64。当前实际环境：自动选择 · Java 17.0.9  ·  "+fake17)&&!launch.Contains("全局默认：自动选择"),"auto mode keeps using its own matching runtime while global default is a different javaw");
         Capture343S(shell,pictures,"04-ManageLaunch-Auto-Dark");
         Click343(fx,"跟随全局");Pump343S();
         Check343Settings.That(Library.SettingsFor(sandbox,legacy.id).javaMode=="inherit","clicking follow-global persists javaMode=inherit");
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：跟随全局 · Java 17.0.9  ·  "+fakeGlobal17,"inherit mode UI switches to global javaw path");
         HasText343S(launch,"全局默认："+fakeGlobal17,"instance launch shows configured global default path");
 
         w.prefs.defaultJava=fakeGlobal21;w.ApplyPreferences();w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：全局默认 Java 版本不匹配：需要 Java 17 x64，实际为 Java 21.0.2。路径："+fakeGlobal21,"inherit with mismatched global Java shows detected version+path and mismatch reason");
         HasText343S(launch,"当前 Java 缺失或不兼容，启动前会被拒绝；请重新选择，或改为跟随全局/自动选择。","incompatible inherit shows startup rejection warning");
         Capture343S(shell,pictures,"05-ManageLaunch-InheritMismatch-Dark");
 
         w.prefs.defaultJava=fakeMissingGlobal;w.ApplyPreferences();w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：全局默认 Java 不存在或无法识别：需要 Java 17 x64。路径："+fakeMissingGlobal,"inherit with missing global javaw shows explicit missing path hint");
         HasText343S(launch,"启动前会被拒绝","missing global javaw shows startup rejection warning");
 
         w.prefs.defaultJava="";w.ApplyPreferences();w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        fx=w.UI<StackPanel>("GameFocus");Click343(fx,"跟随全局");Pump343S();
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");Click343(fx,"跟随全局");Pump343S();
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：跟随全局 · Java 17.0.9  ·  "+fake17,"follow-global with auto default resolves to prepared runtime");
 
         // -- custom mode persisted via engine API then displayed --
         var curProfile=Library.SettingsFor(sandbox,legacy.id);
         var customEdit=curProfile.Clone();Engine.SelectJava(customEdit,fakeCustom17);Library.Configure(sandbox,curProfile,customEdit);
         w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：Java 17.0.9  ·  "+fakeCustom17,"custom mode UI shows selected javaw detected version+path");
         var saved=Library.SettingsFor(sandbox,legacy.id);
         Check343Settings.That(saved.javaMode=="custom"&&saved.java==fakeCustom17&&!String.IsNullOrEmpty(saved.javaPin),"custom selection persisted with pin");
@@ -306,7 +306,7 @@ sealed partial class MainWindow {
 
         var badCustom=curProfile.Clone();Engine.SetJavaMode(badCustom,"custom");badCustom.java=fakeGlobal21;badCustom.javaPin=null;Library.Configure(sandbox,saved,badCustom);
         w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"需要 Java 17 x64。当前实际环境：为此版本指定的 Java 版本不匹配：需要 Java 17 x64，实际为 Java 21.0.2。路径："+fakeGlobal21,"custom mismatched javaw shows clear rejection reason");
         HasText343S(launch,"启动前会被拒绝","custom mismatch shows startup rejection warning");
         Capture343S(shell,pictures,"07-ManageLaunch-CustomMismatch-Dark");
@@ -314,7 +314,7 @@ sealed partial class MainWindow {
         Check343Settings.That(Library.SettingsFor(sandbox,legacy.id).javaMode=="auto","restored auto mode after custom mismatch check");
 
         // -- memory + login + advanced still present in launch tab (regression) --
-        fx=w.UI<StackPanel>("GameFocus");launch=Texts343S(fx);
+        fx=w.UI<Grid>("GameFocus");launch=Texts343S(fx);
         HasText343S(launch,"游戏内存","launch tab keeps memory card");
         HasText343S(launch,"系统物理内存","launch tab keeps system memory info");
         HasText343S(launch,"默认登录方式与自动进入服务器","launch tab keeps server login card");
@@ -368,7 +368,7 @@ sealed partial class MainWindow {
         string en=Texts343S(w.settingsHost);
         Check343Settings.That(en.Contains("Default Java (global)")&&en.Contains("Default memory")&&en.Contains("Requires Java")==false&&!en.Contains("默认 Java")&&!en.Contains("默认内存"),"settings launch section Java and memory cards render in English");
         w.downloadSection="game";w.Navigate(7);Pump343S();w.manageId=legacy.id;w.manageProTab="launch";w.RefreshShelf();Pump343S();
-        string enm=Texts343S(w.UI<StackPanel>("GameFocus"));
+        string enm=Texts343S(w.UI<Grid>("GameFocus"));
         Check343Settings.That(enm.Contains("Java runtime")&&enm.Contains("Automatic")&&!enm.Contains("Java 运行环境")&&!enm.Contains("自动选择"),"version launch Java controls render in English");
         Capture343S(shell,pictures,"Manage-launch-English");
         w.prefs.language="zh";w.ApplyPreferences();

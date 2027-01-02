@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -58,6 +59,28 @@ public static class AppUpdates {
     public static bool IsDownloading { get { return Thread.VolatileRead(ref downloading) != 0; } }
     public static bool IsConfigured { get { return ConfigurationProblem() == null; } }
 
+    // 打包（MSIX）模式下应用由 Windows / App Installer 管理更新，应用内不下载也不运行 MSI/EXE 安装包。
+    internal const string PackagedUpdateMessage = "Starpost 由 Windows 应用安装程序（App Installer）管理更新。请在 Windows 设置 → 应用 → 已安装的应用 中更新 Starpost，应用内不再下载或运行安装包。";
+
+    // RuntimeMode 是进程内唯一判定入口。早期独立更新测试只编译 AppUpdates.cs + CheckAppUpdates.cs；
+    // 找不到 RuntimeMode 类型时按未打包兼容（生产构建始终包含 RuntimeMode.cs）。
+    static bool IsPackagedRuntime() {
+        try {
+            Type type = typeof(AppUpdates).Assembly.GetType("Starpost.RuntimeMode", false);
+            if (type == null) return false;
+            PropertyInfo property = type.GetProperty("IsUnpackaged", BindingFlags.Public | BindingFlags.Static);
+            if (property == null) return false;
+            object value = property.GetValue(null, null);
+            return value is bool && !(bool)value; // 打包或状态未知都按托管更新处理，保守拦截
+        } catch { return false; }
+    }
+
+    public static bool IsSelfUpdateSupported { get { return !IsPackagedRuntime(); } }
+
+    static void RequireUnpackaged() {
+        if (IsPackagedRuntime()) throw new UpdateException(PackagedUpdateMessage);
+    }
+
     public static string ConfigurationProblem() {
         if (String.IsNullOrWhiteSpace(SettingManifestUrl) || String.IsNullOrWhiteSpace(SettingPublicKeyXml) ||
             String.IsNullOrWhiteSpace(SettingChannel) || String.IsNullOrWhiteSpace(SettingAllowedHosts))
@@ -79,6 +102,7 @@ public static class AppUpdates {
 
     // ===== 清单读取与签名验证 =====
     public static UpdateInfo CheckForUpdate(string currentVersion, CancellationToken ct) {
+        RequireUnpackaged();
         RequireConfigured();
         ValidateVersion(currentVersion, "当前版本");
         Uri manifestUri = ParseSourceUri(SettingManifestUrl, false);
@@ -401,6 +425,7 @@ public static class AppUpdates {
 
     // ===== 下载、摘要与 Authenticode 校验 =====
     public static string DownloadAndVerify(UpdateInfo update, CancellationToken ct, Action<long, long> progress) {
+        RequireUnpackaged();
         if (update == null) throw new UpdateException("没有可下载的更新。");
         if (Interlocked.CompareExchange(ref downloading, 1, 0) != 0) throw new UpdateException("已有更新正在下载，请等待当前下载完成。");
         try {
@@ -426,6 +451,7 @@ public static class AppUpdates {
     }
 
     static string DownloadCore(UpdateInfo update, Uri uri, Action<long, long> progress, CancellationToken ct) {
+        RequireUnpackaged();
         Directory.CreateDirectory(UpdatesRoot());
         string dir = Path.Combine(UpdatesRoot(), "update-" + update.Version + "-" + Guid.NewGuid().ToString("N"));
         string ext = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
@@ -465,6 +491,7 @@ public static class AppUpdates {
 
     // 已校验安装包可按版本、哈希与签名者复用；任何字段变化或文件被改动时重新校验会拒绝旧包。
     public static string FindVerifiedDownload(UpdateInfo update) {
+        if (IsPackagedRuntime()) return null;
         if (update == null) return null;
         try {
             string root = UpdatesRoot();
@@ -508,6 +535,7 @@ public static class AppUpdates {
 
     // ===== 打开安装向导：只允许本次更新缓存内、复核通过的安装包，不带静默参数 =====
     internal static ProcessStartInfo PrepareInstallerLaunch(UpdateInfo update, string verifiedPath) {
+        RequireUnpackaged();
         if (update == null || String.IsNullOrWhiteSpace(verifiedPath)) throw new UpdateException("没有已校验的更新包。");
         string root = Path.GetFullPath(UpdatesRoot()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         string full;
@@ -519,6 +547,7 @@ public static class AppUpdates {
     }
 
     public static void OpenInstaller(UpdateInfo update, string verifiedPath) {
+        RequireUnpackaged();
         ProcessStartInfo info = PrepareInstallerLaunch(update, verifiedPath);
         try { Process.Start(info); }
         catch (Exception) { throw new UpdateException("未能打开安装向导，请检查文件关联或稍后重试。"); }

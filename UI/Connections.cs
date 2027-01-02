@@ -29,7 +29,7 @@ sealed partial class MainWindow {
         EditServer(item);
     }
     void DoServerStep(ServerEntry item,NextStep step){
-        if(work!=null||OverlayVisible)return;
+        if(OverlayVisible)return;
         if(step==NextStep.Address){EditStation(item);return;}
         if(item!=SelectedServer||serverFocus!=item.id)OpenServerById(item.id);
         if(item!=SelectedServer||OverlayVisible)return;

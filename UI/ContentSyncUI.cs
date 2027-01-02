@@ -131,6 +131,10 @@ sealed partial class MainWindow {
 
     internal Task<bool> ConfirmContentSync(ContentSyncPlan plan,string serverName,CancellationToken ct){
         ct.ThrowIfCancellationRequested();
+        return ConfirmContentSyncCore(plan,serverName,ct);
+    }
+    async Task<bool> ConfirmContentSyncCore(ContentSyncPlan plan,string serverName,CancellationToken ct){
+        TaskWaiting("等待确认随服内容");
         foreach(var opening in plan.Changes)opening.Selected=opening.State!=ContentSync.StateLocalModified;
         plan.Selected=plan.Changes.Where(c=>c.Selected).ToArray();
         var done=new TaskCompletionSource<bool>();
@@ -200,7 +204,8 @@ sealed partial class MainWindow {
         I18n.Apply(head);I18n.Apply(body);I18n.Apply(foot);
         scroll.ScrollToTop();
         confirm.Focus();
-        return done.Task;
+        try{return await done.Task;}
+        finally{TaskResume();}
     }
 
     static string ContentEntryLabel(ContentSync.ContentChange change){

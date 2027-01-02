@@ -23,7 +23,7 @@ sealed partial class MainWindow {
     string entryButton;
     int pageDirection;bool FocusManagement;
     void OpenManagement(GameProfile p,string page){
-        if(work!=null||p.archived||Running(p)||OverlayVisible||!CommitTarget(p))return;
+        if(p.archived||Running(p)||OverlayVisible||!CommitTarget(p))return;
         shelfOffset=UI<ScrollViewer>("ShelfScroll").VerticalOffset;
         homeOffset=homeScroll==null?0:homeScroll.VerticalOffset;
         entryButton=page=="overview"?"manage":page;

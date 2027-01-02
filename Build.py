@@ -3,14 +3,15 @@ from pathlib import Path
 import subprocess, hashlib, os, json, shutil, tempfile, zipfile, sys, argparse, uuid
 ROOT=Path(__file__).resolve().parent
 BASE=ROOT/'portable'
-ARCHIVE=ROOT/'Starpost-3.6.1-win-x64.zip'
+ARCHIVE=ROOT/'Starpost-3.7.0-win-x64.zip'
 CSC=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 DLL='System.Xaml PresentationCore WindowsBase PresentationFramework System.Web.Extensions System.Security System.Net.Http System.Management System.Windows.Forms System.IO.Compression System.IO.Compression.FileSystem System.Drawing Microsoft.CSharp'.split()
 SOURCES=('Community/Portal.cs Community/Roles.cs UI/Community.cs UI/GameAccounts.cs UI/Actions.cs UI/ServerPing.cs UI/Servers.cs UI/Footprints.cs UI/TravelBook.cs UI/Window.cs UI/Pages.cs UI/Sync.cs UI/Selection.cs UI/ModList.cs '
          'UI/BuiltIn.cs Servers/StationFeed.cs Servers/ServerManifestChannel.cs Library/Import.cs Library/Profiles.cs UI/Library.cs UI/LibraryFiles.cs Auth/Auth.cs Auth/ThirdParty.cs Engine/LibraryRuntime.cs Engine/Repair.cs Engine/ModLoaders.cs Engine/ForgePins.cs Engine/Engine.cs Engine/DownloadPolicy.cs Engine/LaunchOptions.cs Engine/StartupManager.cs Servers/ServerManifest.cs Servers/Universal.cs Servers/FabricAudit.cs Mods/Modrinth.cs').split()
 EXTRA=('UI/LocalPlayer.cs','Engine/LocalPlayer.cs','Library/Identity.cs','Library/VersionDirectory.cs','UI/Identity.cs','UI/ServerPage.cs','Servers/ServerListFile.cs','Library/ServerBridge.cs','UI/LibraryManage.cs','Library/Settings.cs','Engine/InstanceRuntime.cs','UI/SettingsCenter.cs','UI/Tasks.cs', 'UI/Tray.cs', 'UI/Appearance.cs', 'Engine/InstallerDefaults.cs','Engine/WorldVault.cs','UI/Worlds.cs','Engine/CacheCleaner.cs','UI/CacheUI.cs','UI/ThirdPartyUI.cs','Engine/StorageMove.cs','UI/StorageMoverUI.cs','UI/I18n.cs','Engine/ContentPacks.cs','Engine/AppUpdates.cs','UI/UpdatesUI.cs','UI/ContentCenter.cs','Engine/Diagnostics.cs','UI/DiagnosticsUI.cs','UI/Theme.cs','UI/Home.cs','UI/SettingsPro.cs','UI/ManagePro.cs','UI/VersionsPro.cs','UI/PackBrowser.cs','Engine/PackDiscovery.cs','UI/Design350.cs','UI/Home350.cs','UI/Accounts350.cs','UI/Settings350.cs','UI/Manage350.cs','UI/Download350.cs','UI/ServerPage350.cs','Servers/ContentSync.cs','UI/ContentSyncUI.cs')
 SOURCES.extend(EXTRA)
-SOURCES.extend('Engine/HeapAdvice.cs UI/Station.cs UI/Columns.cs UI/Connections.cs UI/Desk.cs UI/ObjectShelf.cs UI/Widgets.cs UI/Collection.cs UI/CollectionActions.cs UI/PlayerFiles.cs UI/LaunchEditor.cs UI/Wardrobe.cs UI/Preferences360.cs UI/Catalog360.cs'.split())
+SOURCES.extend('Engine/WorkProgress.cs Engine/HeapAdvice.cs UI/Station.cs UI/Columns.cs UI/Connections.cs UI/Desk.cs UI/ObjectShelf.cs UI/Widgets.cs UI/Collection.cs UI/CollectionActions.cs UI/PlayerFiles.cs UI/LaunchEditor.cs UI/Wardrobe.cs UI/Preferences360.cs UI/Catalog360.cs'.split())
+SOURCES.extend('Engine/RuntimeMode.cs Engine/LegacyEnvironment.cs'.split())
 CLIENT='client/Starpost.mrpack client/client-v2.json client/station.json'.split()
 PAYLOAD=['Starpost.exe','release.json','先读.txt']+CLIENT
 def need(ok,text):
@@ -54,7 +55,7 @@ def package_unsigned(public_id):
                     entries=['modrinth.index.json']
                     if name=='client/Starpost.mrpack':entries.append('overrides/Starpost/README.txt')
                     need(sorted(z.namelist())==sorted(entries),'Unexpected payload in '+name)
-        config=dict(minecraft='26.4.1',version='3.6.1',instance='Starpost-Local-330',clientVersion='3.6.1',
+        config=dict(minecraft='26.4.1',version='3.7.0',instance='Starpost-Local-330',clientVersion='3.7.0',
                     clientSha256=pins[CLIENT[0]],address='',clientId=public_id)
         (tmp/'release.json').write_text(json.dumps(config,indent=2),'utf8')
         shutil.copyfile(ROOT/'先读.txt',tmp/'先读.txt')

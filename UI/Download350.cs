@@ -19,12 +19,20 @@ sealed partial class MainWindow {
         if(p.Mods)OpenTool(p,"localMod");
     }
     void DownloadPagePro(){
+        taskCenterHost=null;taskSideButton=null;
         string section=downloadMode350=="local"?"local":downloadSection;
-        string[] keys={"game","pack","mod","packs","shaders","local","options"};
-        string[] names={L("游戏版本","Game versions"),L("整合包","Modpacks"),L("模组","Mods"),KindName("packs"),KindName("shaders"),L("本地导入","Local import"),L("下载偏好","Options")};
-        BeginPage(names[Math.Max(0,Array.IndexOf(keys,section))],"");
+        string[] keys={"game","pack","mod","packs","shaders","local","options","tasks"};
+        string[] names={L("游戏版本","Game versions"),L("整合包","Modpacks"),L("模组","Mods"),KindName("packs"),KindName("shaders"),L("本地导入","Local import"),L("下载偏好","Options"),L("任务","Tasks")};
+        string pageTitle=section=="tasks"?L("任务中心","Task center"):names[Math.Max(0,Array.IndexOf(keys,section))];
+        BeginPage(pageTitle,"");
         BeginSide(L("下载","Downloads"));
         Choices("catalog",keys,names,section,k=>{downloadMode350=k=="local"?"local":"online";downloadSection=k;DownloadPagePro();});
+        if(section=="tasks"){
+            taskSideButton=FindSideButton("catalog.tasks");
+            taskCenterHost=new StackPanel();Add(Body,taskCenterHost);
+            FillTaskCenter(taskCenterHost);UpdateTaskSideBadge();
+            return;
+        }
         if(section=="game"){Catalog360();return;}
         if(section=="options"){
             settingsHost=Body;settingsNoticeBlock=HomeText("",13,Palette.Muted());Add(Body,settingsNoticeBlock);RenderDownloadSettings();return;

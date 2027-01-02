@@ -134,9 +134,6 @@ sealed partial class MainWindow {
     GameProfile visibleProfile;
     void WireStation(){
         ConnectLibrary();WireFocus();
-        view.PreviewMouseDown+=(s,e)=>{
-            var drawer=UI<Grid>("TaskPanelHost");if(drawer.IsVisible&&!drawer.IsMouseOver&&!Btn("Tasks").IsMouseOver)HideTasks350();
-        };
 
         On("PlayTab",()=>{if(manageId!=null&&tab==7)LeaveManagement();else{manageId=null;Navigate(7);}});
         On("DownloadTab",()=>Navigate(8));On("ServerTab",()=>Navigate(3));
@@ -144,7 +141,7 @@ sealed partial class MainWindow {
             if(tab==7&&visibleProfile!=null&&!CommitTarget(visibleProfile))return;
             Navigate(6);
         });On("Tasks",ShowTasks);
-        On("TaskPanelClose",HideTasks350);
+        On("TaskPanelClose",CollapseTaskFloat);
         var field=UI<TextBox>("ShelfQuery");
         
 
@@ -155,14 +152,14 @@ sealed partial class MainWindow {
                 if(combo!=null&&combo.IsDropDownOpen)return;
                 e.Handled=true;if(!e.IsRepeat)StationBack();return;
             }
-            if(e.Key==Key.F5&&!OverlayVisible&&work==null&&reloadSuggestion!=null&&
+            if(e.Key==Key.F5&&!OverlayVisible&&reloadSuggestion!=null&&
                (tab==7&&manageId!=null&&manageProTab=="launch"||tab==2&&settingsSection=="launch")){
                 reloadSuggestion();e.Handled=true;return;
             }
-            if(!OverlayVisible&&work==null&&tab!=7&&e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control&&objectQuery!=null&&objectQuery.IsVisible){
+            if(!OverlayVisible&&tab!=7&&e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control&&objectQuery!=null&&objectQuery.IsVisible){
                 objectQuery.Focus();objectQuery.SelectAll();e.Handled=true;return;
             }
-            if(OverlayVisible||work!=null||tab!=7)return;
+            if(OverlayVisible||tab!=7)return;
             if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){
                 var box=manageId==null?field:modFilter;
                 if(box!=null&&box.IsVisible){box.Focus();box.SelectAll();e.Handled=true;}
@@ -189,8 +186,8 @@ sealed partial class MainWindow {
     void StationBack(){
         if(OverlayVisible){
             var back=modalBack;if(back!=null)back();else Dismiss();
-        }else if(UI<Grid>("TaskPanelHost").IsVisible)HideTasks350();
-        else if(work!=null||portalOp!=null)return;
+        }else if(UI<Grid>("TaskPanelHost").IsVisible)CollapseTaskFloat();
+        else if(portalOp!=null)return;
 
         else if(tab==7&&manageId!=null&&marking){EndSelection();RefreshShelf();}
         else if(tab!=7)Navigate(7);

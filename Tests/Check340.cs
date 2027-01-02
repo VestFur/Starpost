@@ -43,7 +43,7 @@ sealed partial class MainWindow {
         w.prefs.language="zh";w.prefs.theme="light";w.prefs.accent="sky";w.ApplyPreferences();
         w.prefs.authMode=null;w.prefs.loginModes=new Dictionary<string,string>();w.manageId=null;w.SetProfile(p.id,false);
         shell.Measure(new Size(1240,760));shell.Arrange(new Rect(0,0,1240,760));shell.UpdateLayout();Pump340();
-        var fx=w.UI<StackPanel>("GameFocus");string home=Texts340(fx);
+        var fx=w.UI<Grid>("GameFocus");string home=Texts340(fx);
         Check340.That(home.Contains("当前版本")&&home.Contains("设置")&&home.Contains("尚未选择离线角色")&&home.Contains("离线角色")&&home.Contains("管理账户")&&home.Contains("安装游戏"),"home shows compact account strip, offline mode, current version and install action");
         Check340.That(!home.Contains("身份与启动")&&Button340(fx,"身份与启动")==null&&Button340(fx,"保存当前配置")==null&&Button340(fx,"第三方账户")==null&&Button340(fx,"微软账户")==null&&Button340(fx,"离线角色")==null&&Button340(fx,"选用此角色")==null,"home no longer renders the legacy identity card or its role buttons");
         Capture340(shell,pictures,"HomeLightSky");
@@ -75,7 +75,7 @@ sealed partial class MainWindow {
         Check340.That(savedOffline.Contains("\"loginModes\"")&&savedOffline.Contains(p.id)&&savedOffline.Contains("offline")&&!savedOffline.Contains("\"authMode\":\"offline\""),"per-version offline choice persists in isolated settings");
         Capture340(shell,pictures,"AccountsOffline");
         Click340(w.Body,"返回开始页");
-        fx=w.UI<StackPanel>("GameFocus");home=Texts340(fx);
+        fx=w.UI<Grid>("GameFocus");home=Texts340(fx);
         Check340.That(home.Contains("SkyPlayer")&&home.Contains("离线角色")&&Button340(fx,"管理账户")!=null,"home account strip reflects the chosen offline role");
         var readyOffline=new StackPanel();w.RenderHomeFocus(readyOffline,p,false,true,false,0);var offHome=Texts340(readyOffline);
         Check340.That(offHome.Contains("SkyPlayer")&&offHome.Contains("离线角色")&&Button340(readyOffline,"启动游戏")!=null&&Button340(readyOffline,"选择离线角色")==null,"offline role selection updates avatar identity and launch action");
@@ -92,7 +92,7 @@ sealed partial class MainWindow {
         Check340.That(tpText.Contains("尚未添加第三方账户")&&tpText.Contains("第三方账户")&&tpButton!=null&&tpButton.IsEnabled&&tpButton.Style==(Style)w.view.Resources["Gold"],"third-party mode without accounts offers an enabled add action");
         w.prefs.authMode=null;
         w.prefs.theme="dark";w.prefs.accent="rose";w.ApplyPreferences();w.RefreshShelf();Pump340();Capture340(shell,pictures,"HomeDarkRose");
-        Check340.That(Texts340(w.UI<StackPanel>("GameFocus")).Contains("SkyPlayer"),"home identity survives theme and accent change");
+        Check340.That(Texts340(w.UI<Grid>("GameFocus")).Contains("SkyPlayer"),"home identity survives theme and accent change");
         w.prefs.theme="dark";w.prefs.accent="gold";w.prefs.language="zh";w.ApplyPreferences();
         var req=new PackItem{Project="req",Url="https://example.org/req.jar",Name="Required Map",Category="map",Side="both",Required=true,Selected=true};
         var opt1=new PackItem{Project="opt1",Url="https://example.org/opt1.jar",Name="Optional Map",Category="map",Side="optional",Selected=true};
@@ -133,7 +133,7 @@ sealed partial class MainWindow {
         var beforeLaunch=Library.SettingsFor(sandbox,p.id);
         var launchChange=beforeLaunch.Clone();launchChange.windowTitle="测试标题";launchChange.windowWidth=1280;launchChange.windowHeight=720;Library.Configure(sandbox,beforeLaunch,launchChange);
         w.prefs.defaultHeapMiB=6144;w.prefs.loginModes=new Dictionary<string,string>();
-        w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="launch";w.RefreshShelf();Pump340();fx=w.UI<StackPanel>("GameFocus");
+        w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="launch";w.RefreshShelf();Pump340();fx=w.UI<Grid>("GameFocus");
         string launch=Texts340(fx);
         Check340.That(launch.Contains("启动设置")&&launch.Contains("仅作用于当前版本；不修改全局默认与其他版本。")&&launch.Contains("Java 运行环境")&&launch.Contains("需要 Java 17 x64。当前实际环境")&&launch.Contains("游戏内存")&&launch.Contains("系统物理内存")&&launch.Contains("默认登录方式与自动进入服务器")&&launch.Contains("此版本的登录方式")&&launch.Contains("跟随全局")&&launch.Contains("自动分配")&&launch.Contains("JVM 模板与完整选项"),"launch settings is grouped with Java, memory, per-version server login and advanced options\n"+launch);
         var slider=Slider340(fx);
@@ -152,7 +152,7 @@ sealed partial class MainWindow {
         Click340(fx,"保存自定义内存");Pump340();
         var afterMemory=Library.SettingsFor(sandbox,p.id);
         Check340.That(!afterMemory.memoryAuto&&afterMemory.heapMiB==8192,"custom memory saves to this version only");
-        fx=w.UI<StackPanel>("GameFocus");
+        fx=w.UI<Grid>("GameFocus");
         Check340.That(Texts340(fx).Contains("已保存当前版本的自定义内存。")&&Texts340(fx).Contains("8192"),"saved custom memory is confirmed in place");
         var otherVersion=new GameProfile{schema=1,id=Guid.NewGuid().ToString("N"),name="其他版本",mc="1.19.4",loader="",external=""};
         Library.Create(sandbox,otherVersion,null,(a,b)=>{},CancellationToken.None);
@@ -163,9 +163,9 @@ sealed partial class MainWindow {
         Check340.That(loginCombo!=null,"per-version login selector is present");
         loginCombo.SelectedIndex=2;Pump340();Pump340();
         Check340.That(w.prefs.loginModes[p.id]=="thirdparty"&&w.InstanceLoginOverride(Library.SettingsFor(sandbox,p.id))=="thirdparty"&&w.prefs.authMode==null,"per-version login override is stored separately from global authMode");
-        w.manageId=null;w.SetProfile(p.id,false);Pump340();fx=w.UI<StackPanel>("GameFocus");
+        w.manageId=null;w.SetProfile(p.id,false);Pump340();fx=w.UI<Grid>("GameFocus");
         Check340.That(Texts340(fx).Contains("尚未添加第三方账户")&&w.prefs.authMode==null,"home follows the version login override without changing global default");
-        w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="launch";w.RefreshShelf();Pump340();fx=w.UI<StackPanel>("GameFocus");
+        w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="launch";w.RefreshShelf();Pump340();fx=w.UI<Grid>("GameFocus");
         var exp=Expander340(fx);
         Check340.That(exp!=null&&!exp.IsExpanded,"advanced options are collapsed by default");
         exp.IsExpanded=true;Pump340();
@@ -174,7 +174,7 @@ sealed partial class MainWindow {
         Capture340(shell,pictures,"InstanceLaunchAdvanced");
         var outerScroll=Scroll340(shell);if(outerScroll!=null){outerScroll.ScrollToEnd();Pump340();Capture340(shell,pictures,"InstanceLaunchAdvancedBottom");}
         Click340(exp,"保存当前版本高级选项");Pump340();
-        Check340.That(Texts340(w.UI<StackPanel>("GameFocus")).Contains("已保存当前版本的窗口标题、显示与启动参数。")&&Library.SettingsFor(sandbox,p.id).windowTitle=="测试标题","advanced options save feedback appears and persists");
+        Check340.That(Texts340(w.UI<Grid>("GameFocus")).Contains("已保存当前版本的窗口标题、显示与启动参数。")&&Library.SettingsFor(sandbox,p.id).windowTitle=="测试标题","advanced options save feedback appears and persists");
         int totalMem,availMem;Engine.MemoryInfo(out totalMem,out availMem);
         Check340.That(totalMem>0&&availMem>=0&&availMem<=totalMem,"system memory totals are available for the memory hint");
         string previousAgentHome=Environment.GetEnvironmentVariable("STARPOST_AGENT_HOME");Environment.SetEnvironmentVariable("STARPOST_AGENT_HOME",Path.Combine(sandbox,"agent"));
@@ -406,7 +406,7 @@ sealed partial class MainWindow {
         var rawName=new GameProfile{id=Guid.NewGuid().ToString("N"),schema=1,mc="26.4.1",loader="",name="设置",memo="当前"};
         Library.Create(root,rawName,null,(s,i)=>{},CancellationToken.None);
         w.Navigate(7);w.SetProfile(rawName.id,false);Pump340();
-        string rawFocus=Texts340(w.UI<StackPanel>("GameFocus"));
+        string rawFocus=Texts340(w.UI<Grid>("GameFocus"));
         string rawNorm=rawFocus.Replace("\r\n","\n");
         Check340.That(rawNorm.Contains("\n设置\n")&&rawNorm.Contains("\n当前\n")&&!rawNorm.Contains("\nSettings\n")&&!rawNorm.Contains("\nCurrent\n"),"English keeps version name and memo untouched");
         w.prefs.defaultHeapMiB=6144;w.RuntimeOptions(record);

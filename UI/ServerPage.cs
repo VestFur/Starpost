@@ -18,7 +18,7 @@ sealed partial class MainWindow {
         serverFocus=null;Navigate(3);EditServer(null,path);
     }
     void OpenServerById(string serverId){
-        if(work!=null||OverlayVisible)return;
+        if(OverlayVisible)return;
         var focus=ServerRows().FirstOrDefault(s=>s.id==serverId);
         if(focus==null){Notice("原服务器已移除","仍可从「开始游戏」单独使用这个版本。");return;}
         var prev=prefs.selected;bool std=prefs.standard,solo=prefs.solo;

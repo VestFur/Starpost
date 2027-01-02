@@ -21,6 +21,9 @@ sealed partial class MainWindow {
     int ccOffset;
     ContentSearchPage ccPage;
     string ccStatusZh,ccErrorZh;
+    bool ccDialogActive,ccSearching;
+    CancellationTokenSource ccSearchCancel;
+    int ccSearchGeneration;
     static readonly HashSet<string> ccReservedNames=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9","LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9"};
 
     static string ContentSize(long bytes){
@@ -58,9 +61,11 @@ sealed partial class MainWindow {
     void ContentCenterView(GameProfile p){
         if(p==null){Notice("内容中心","版本信息无效。");return;}
         if(ccProfileId!=p.id){
+            ContentStopSearch();
             ccProfileId=p.id;ccType=ContentPackType.ResourcePack;ccWorld=null;ccQuery="";ccOffset=0;ccPage=null;
         }
         DialogStart("内容中心  ·  "+p.name,"管理此版本的资源包、光影与数据包。更改前请关闭正在使用该版本的游戏。");
+        ccDialogActive=true;
         string lockZh=null;
         if(p.archived)lockZh="版本已归档，内容仅供查看。恢复版本后才能更改。";
         else if(Running(p))lockZh="版本正在运行，内容仅供查看。请先关闭游戏。";
@@ -85,7 +90,7 @@ sealed partial class MainWindow {
             ContentPackType kind=kinds[i];bool active=ccType==kind;
             var tab=new Button{Content=kindLabels[i],FontSize=14,Padding=new Thickness(16,7,16,7),Margin=new Thickness(0,0,7,0),Background=Ink(active?"#2A5B67":"#182A45"),Foreground=Ink(active?"#FFE1A4":"#D3E0F2")};
             tab.Click+=(s,e)=>{
-                if(ccType!=kind){ccType=kind;ccOffset=0;ccPage=null;ccQuery="";ccStatusZh=null;ccErrorZh=null;ContentCenterView(p);}
+                if(ccType!=kind){ContentStopSearch();ccType=kind;ccOffset=0;ccPage=null;ccQuery="";ccStatusZh=null;ccErrorZh=null;ContentCenterView(p);}
             };
             Add(tabs,tab);
         }
@@ -147,7 +152,6 @@ sealed partial class MainWindow {
             Button search=ActionButton("搜索",()=>{
                 string q=(box.Text??"").Trim();ccQuery=q;
                 if(q.Length<1||q.Length>80){ccStatusZh=null;ccErrorZh="请输入 1 至 80 个字符的名称或关键词。";ContentCenterView(p);return;}
-                if(work!=null)return;
                 ContentStartSearch(p,q,0);
             },true);
             search.Margin=new Thickness(8,0,0,0);Add(searchRow,search);
@@ -169,7 +173,8 @@ sealed partial class MainWindow {
                     Add(pager,prevButton);Add(pager,nextButton);
                     var pageLabel=Copy("第 "+(page.Offset/ContentPacks.PageSize+1)+" 页",13,"#B8CBDF");pageLabel.Margin=new Thickness(12,8,0,0);Add(pager,pageLabel);
                 }
-            }else if(String.IsNullOrEmpty(ccErrorZh))TextLine(Dialog,"输入名称或关键词后点击搜索。",13,"#9DB2D4",8);
+            }else if(ccSearching)TextLine(Dialog,"正在搜索 Modrinth…",13,"#9DB2D4",8);
+            else if(String.IsNullOrEmpty(ccErrorZh))TextLine(Dialog,"输入名称或关键词后点击搜索。",13,"#9DB2D4",8);
         }
         I18n.Apply(view);
     }
@@ -205,7 +210,6 @@ sealed partial class MainWindow {
         }catch(Exception ex){ccStatusZh=null;ccErrorZh=ContentError(ex);ContentCenterView(p);}
     }
     void ContentPickAddFiles(GameProfile p){
-        if(work!=null)return;
         var pick=new Picker{Title=I18n.IsEnglish?"Choose ZIP content":"选择 ZIP 内容包",Filter=I18n.IsEnglish?"ZIP archives (*.zip)|*.zip":"ZIP 压缩包 (*.zip)|*.zip",Multiselect=true,CheckFileExists=true};
         if(pick.ShowDialog(this)!=true)return;
         string[] files=pick.FileNames;if(files==null||files.Length==0)return;
@@ -213,25 +217,29 @@ sealed partial class MainWindow {
     }
     void ContentConfirmAddFiles(GameProfile p,string[] files){
         if(files==null||files.Length==0)return;
-        DialogStart("加入本地内容","原文件保留。已停用或同名的内容不会被覆盖。");
-        for(int i=0;i<files.Length&&i<8;i++)TextLine(Dialog,IO.GetFileName(files[i]),13,"#D0E3F9",3);
-        if(files.Length>8)TextLine(Dialog,"另有 "+(files.Length-8)+" 个文件。",13,"#9DB2D4",3);
         string[] names=(string[])files.Clone();
-        DialogActions(ActionButton("取消",()=>ContentCenterView(p)),ActionButton("确认添加",()=>{
-            if(work!=null)return;
-            Dismiss();ContentAddFilesRun(p,names);
-        },true));
+        ContentAddFilesRun(p,names);
     }
     void ContentAddFilesRun(GameProfile p,string[] names){
         ContentPackType type=ccType;string root=GameRoot;string world=type==ContentPackType.DataPack?ccWorld:null;string[] files=names;
+        if(ccDialogActive)Dismiss();
         RunTask("正在加入内容",async ct=>{
+            bool proceed=await TaskConfirm("加入本地内容","原文件保留。已停用或同名的内容不会被覆盖。",delegate(StackPanel panel){
+                for(int i=0;i<files.Length&&i<8;i++)TextLine(panel,IO.GetFileName(files[i]),13,"#D0E3F9",3);
+                if(files.Length>8)TextLine(panel,"另有 "+(files.Length-8)+" 个文件。",13,"#9DB2D4",3);
+            },"确认添加","取消","等待确认加入内容",ct);
+            if(!proceed){
+                if(ccProfileId==p.id&&ccType==type)ContentCenterView(p);
+                throw new OperationCanceledException(ct);
+            }
+            ct.ThrowIfCancellationRequested();
+            Progress("正在加入内容",0);
             Action<string,int> progress=ContentProgress(ct);
             var added=await Task.Run(()=>ContentPacks.AddLocal(root,p,type,files,world,progress,ct),ct);
             ccErrorZh=null;ccStatusZh="已加入 "+added.Length+" 项"+ContentPacks.KindLabel(type);
-        },false,true,()=>ContentCenterView(p));
+        },false,true,()=>{if(ccProfileId==p.id&&ccType==type)ContentCenterView(p);},true,"content-add",p.id,"content-add:"+p.id+":"+type+":"+String.Join("|",files));
     }
     void ContentPickAddFolder(GameProfile p){
-        if(work!=null)return;
         using(var picker=new System.Windows.Forms.FolderBrowserDialog{Description=I18n.IsEnglish?"Choose a folder to add as a content pack":"选择要作为内容包加入的文件夹",ShowNewFolderButton=false}){
             if(picker.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;
             ContentConfirmAddFolder(p,picker.SelectedPath);
@@ -240,21 +248,26 @@ sealed partial class MainWindow {
     void ContentConfirmAddFolder(GameProfile p,string folder){
         if(String.IsNullOrEmpty(folder))return;
         string leaf=IO.GetFileName(folder.TrimEnd('\\','/'));if(leaf==null)leaf="";
-        DialogStart("加入文件夹「"+leaf+"」？","文件夹会打包为 ZIP 后加入当前版本，原文件夹保留。");
-        TextLine(Dialog,folder,12,"#9DB2D4",4);
+        if(!ContentFolderNameOk(leaf)){ccStatusZh=null;ccErrorZh="文件夹名称不能用作内容包名称，请重命名后重试。";if(ccDialogActive)ContentCenterView(p);return;}
         string picked=folder;string cleanLeaf=leaf;
-        DialogActions(ActionButton("取消",()=>ContentCenterView(p)),ActionButton("确认添加",()=>{
-            if(work!=null)return;
-            if(!ContentFolderNameOk(cleanLeaf)){ccStatusZh=null;ccErrorZh="文件夹名称不能用作内容包名称，请重命名后重试。";ContentCenterView(p);return;}
-            Dismiss();ContentAddFolderRun(p,picked,cleanLeaf);
-        },true));
+        ContentAddFolderRun(p,picked,cleanLeaf);
     }
     void ContentAddFolderRun(GameProfile p,string folder,string leaf){
         ContentPackType type=ccType;string root=GameRoot;string world=type==ContentPackType.DataPack?ccWorld:null;
         string stage=IO.Combine(IO.GetTempPath(),"StarpostPack-"+Guid.NewGuid().ToString("N"));
         string zip=IO.Combine(stage,leaf+".zip");
         int count=0;
+        if(ccDialogActive)Dismiss();
         RunTask("正在加入文件夹",async ct=>{
+            bool proceed=await TaskConfirm("加入文件夹「"+leaf+"」？","文件夹会打包为 ZIP 后加入当前版本，原文件夹保留。",delegate(StackPanel panel){
+                TextLine(panel,folder,12,"#9DB2D4",4);
+            },"确认添加","取消","等待确认加入内容",ct);
+            if(!proceed){
+                if(ccProfileId==p.id&&ccType==type)ContentCenterView(p);
+                throw new OperationCanceledException(ct);
+            }
+            ct.ThrowIfCancellationRequested();
+            Progress("正在加入文件夹",0);
             Action<string,int> progress=ContentProgress(ct);
             await Task.Run(()=>{
                 try{
@@ -275,7 +288,7 @@ sealed partial class MainWindow {
                 }finally{try{Directory.Delete(stage,true);}catch{}}
             },ct);
             ccErrorZh=null;ccStatusZh=count>0?"文件夹已打包并加入。":"未加入任何内容。";
-        },false,true,()=>ContentCenterView(p));
+        },false,true,()=>{if(ccProfileId==p.id&&ccType==type)ContentCenterView(p);},true,"content-add",p.id,"content-folder:"+p.id+":"+type+":"+folder);
     }
     static void ContentPackFolder(string folder,string zip,string leaf,Action<string,int> progress,CancellationToken ct){
         string baseDir=folder.TrimEnd('\\','/');
@@ -304,14 +317,27 @@ sealed partial class MainWindow {
         }
     }
     void ContentStartSearch(GameProfile p,string query,int offset){
-        if(work!=null)return;
-        ContentPackType type=ccType;string q=query;int at=offset;
+        ContentPackType type=ccType;string q=query;int at=offset;int generation;
+        if(ccSearchCancel!=null){try{ccSearchCancel.Cancel();}catch{}ccSearchCancel=null;}
+        var cts=new CancellationTokenSource();generation=++ccSearchGeneration;ccSearchCancel=cts;ccSearching=true;
         ccQuery=q;ccOffset=at;ccPage=null;ccStatusZh=null;ccErrorZh=null;
-        Dismiss();
-        RunTask("正在搜索 Modrinth",async ct=>{
-            var page=await Task.Run(()=>ContentPacks.Search(p,type,q,at,ct),ct);
+        if(ccDialogActive&&ccProfileId==p.id&&ccType==type)ContentCenterView(p);
+        ContentSearchAsync(p,type,q,at,cts,generation);
+    }
+    async Task ContentSearchAsync(GameProfile p,ContentPackType type,string q,int at,CancellationTokenSource cts,int generation){
+        try{
+            var page=await Task.Run(()=>ContentPacks.Search(p,type,q,at,cts.Token),cts.Token);
+            if(cts.Token.IsCancellationRequested||ccSearchGeneration!=generation)return;
             ccPage=page;ccOffset=page.Offset;
-        },false,true,()=>ContentCenterView(p));
+        }catch(OperationCanceledException){return;}
+        catch(Exception ex){if(ccSearchGeneration==generation)ccErrorZh=ContentError(ex);}
+        finally{if(ccSearchGeneration==generation){ccSearching=false;if(ReferenceEquals(ccSearchCancel,cts))ccSearchCancel=null;}cts.Dispose();}
+        if(ccSearchGeneration==generation&&ccDialogActive&&ccProfileId==p.id&&ccType==type)ContentCenterView(p);
+    }
+    void ContentStopSearch(){
+        ccSearchGeneration++;
+        if(ccSearchCancel!=null){try{ccSearchCancel.Cancel();}catch{}ccSearchCancel=null;}
+        ccSearching=false;
     }
     void ContentHitCard(GameProfile p,ContentSearchHit hit,bool canDownload){
         var line=new Border{BorderThickness=new Thickness(0,1,0,0),BorderBrush=Ink("#334461"),Padding=new Thickness(0,8,0,8)};
@@ -337,25 +363,30 @@ sealed partial class MainWindow {
     }
     void ContentDownloadConfirm(GameProfile p,ContentSearchHit hit){
         if(hit==null||!hit.Ready)return;
-        DialogStart("下载此版本",(hit.Title??"")+"  ·  "+(hit.VersionNumber??""));
-        TextLine(Dialog,"作者："+(String.IsNullOrEmpty(hit.Author)?"未注明":hit.Author),13,"#B8CBDF",4);
-        TextLine(Dialog,"版本 "+(hit.VersionNumber??"")+"  ·  加载器 "+(String.IsNullOrEmpty(hit.Loader)?"未注明":hit.Loader),13,"#D0E3F9",6);
-        TextLine(Dialog,"文件 "+(hit.FileName??"")+"  ·  大小 "+ContentSize(hit.Size),13,"#D0E3F9",4);
-        TextLine(Dialog,"SHA-512 摘要：已就绪",13,"#A9DFD5",4);
-        TextLine(Dialog,"下载完成后核对大小与 SHA-512 摘要，再写入当前版本。已有同名文件时会另存新名称。",13,"#B8CBDF",6);
         ContentSearchHit selected=hit;ContentPackType type=ccType;
-        DialogActions(ActionButton("取消",()=>ContentCenterView(p)),ActionButton("确认下载",()=>{
-            if(work!=null)return;
-            Dismiss();ContentDownloadRun(p,type,selected);
-        },true));
+        if(ccDialogActive)Dismiss();
+        ContentDownloadRun(p,type,selected);
     }
     void ContentDownloadRun(GameProfile p,ContentPackType type,ContentSearchHit hit){
         string root=GameRoot;ContentSearchHit selected=hit;
         RunTask("正在下载 "+hit.FileName,async ct=>{
+            bool proceed=await TaskConfirm("下载此版本",(hit.Title??"")+"  ·  "+(hit.VersionNumber??""),delegate(StackPanel panel){
+                TextLine(panel,"作者："+(String.IsNullOrEmpty(hit.Author)?"未注明":hit.Author),13,"#B8CBDF",4);
+                TextLine(panel,"版本 "+(hit.VersionNumber??"")+"  ·  加载器 "+(String.IsNullOrEmpty(hit.Loader)?"未注明":hit.Loader),13,"#D0E3F9",6);
+                TextLine(panel,"文件 "+(hit.FileName??"")+"  ·  大小 "+ContentSize(hit.Size),13,"#D0E3F9",4);
+                TextLine(panel,"SHA-512 摘要：已就绪",13,"#A9DFD5",4);
+                TextLine(panel,"下载完成后核对大小与 SHA-512 摘要，再写入当前版本。已有同名文件时会另存新名称。",13,"#B8CBDF",6);
+            },"确认下载","取消","等待确认下载内容",ct);
+            if(!proceed){
+                if(ccProfileId==p.id&&ccType==type)ContentCenterView(p);
+                throw new OperationCanceledException(ct);
+            }
+            ct.ThrowIfCancellationRequested();
+            Progress("正在下载 "+hit.FileName,0);
             Action<string,int> progress=ContentProgress(ct);
             var result=await Task.Run(()=>ContentPacks.Download(root,p,type,selected,progress,ct),ct);
             ccErrorZh=null;ccStatusZh=result.Message;
-        },false,true,()=>ContentCenterView(p));
+        },false,true,()=>{if(ccProfileId==p.id&&ccType==type)ContentCenterView(p);},true,"content-download",p.id,"content-download:"+p.id+":"+type+":"+hit.ProjectId+":"+hit.VersionId);
     }
 }
 }

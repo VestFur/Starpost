@@ -160,14 +160,14 @@ sealed partial class MainWindow {
                     report=String.IsNullOrEmpty(report)?applied.Summary:report+" · "+applied.Summary;
             };
             if(!reuse&&selected==null){
-                var ok=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                DialogStart("同步原版到本机","请关闭游戏，同步期间勿启动本版本。个人存档和设置保留。");
-                var join=new CheckBox{IsChecked=false,Content=Copy("加入本版本「多人游戏」列表   ·   "+item.address,14,"#B4ECD7")};
-                if(!String.IsNullOrEmpty(item.address))Add(Dialog,join);
-                modalBack=()=>ok.TrySetResult(false);
-            DialogActions(ActionButton("取消",modalBack),ActionButton("游戏已关闭，继续",()=>ok.TrySetResult(true),true));
-                using(ct.Register(()=>ok.TrySetCanceled())){bool proceed=await ok.Task;Dismiss();if(!proceed)throw new OperationCanceledException(ct);}
-                register=join.IsChecked==true;
+                bool joinSelected=false;
+                bool proceed=await TaskConfirm("同步原版到本机","请关闭游戏，同步期间勿启动本版本。个人存档和设置保留。",delegate(StackPanel panel){
+                    var join=new CheckBox{IsChecked=false,Content=Copy("加入本版本「多人游戏」列表   ·   "+item.address,14,"#B4ECD7")};
+                    if(!String.IsNullOrEmpty(item.address))Add(panel,join);
+                    join.Checked+=(s,e)=>joinSelected=true;join.Unchecked+=(s,e)=>joinSelected=false;
+                },"游戏已关闭，继续","取消","等待确认同步原版",ct);
+                if(!proceed)throw new OperationCanceledException(ct);
+                register=joinSelected;
             }
             // LaunchServer checks the same plan and every local game file before starting.
             // Do not repeat the online installer for an unchanged approved installation.

@@ -97,12 +97,15 @@ sealed partial class MainWindow {
         }else if(section=="behavior"){
             e.Add(new SettingEntry{Title="界面语言",Detail=prefs.language=="en"?"English":"简体中文",ActionLabel=prefs.language=="en"?"Switch to Chinese":"Switch to English",Action=ToggleLanguage,Reset=()=>ApplyPreferenceChange(()=>{prefs.language="zh";})});
             e.Add(new SettingEntry{Title="外观",Detail="主题："+(prefs.theme=="light"?"浅色":"深色")+"  ·  强调色："+Appearance.NormalizeAccent(prefs.accent)+"  ·  界面缩放 "+(prefs.uiScale<80||prefs.uiScale>140?100:prefs.uiScale)+"%",ActionLabel="调整",Action=AppearanceDialog,Reset=()=>ApplyPreferenceChange(()=>{prefs.theme="dark";prefs.accent="gold";prefs.uiScale=100;}),Gold=true});
-            e.Add(new SettingEntry{Title="开机自启动",Detail="当前："+(StartupManager.IsEnabled()?"已开启":"已关闭")+"。登录 Windows 后打开主窗口，默认关闭。",ActionLabel=StartupManager.IsEnabled()?"停用":"启用",Action=ToggleStartup});
+            bool startupOn=StartupManager.IsEnabled();
+            e.Add(new SettingEntry{Title="开机自启动",Detail=StartupManager.DetailText(I18n.IsEnglish),ActionLabel=startupOn?"停用":"启用",Action=ToggleStartup});
             e.Add(new SettingEntry{Title="最小化到托盘",Detail=prefs.trayOnMinimize?"最小化时收起到通知区域，可从托盘图标恢复。":"关闭后最小化保留在任务栏。",ActionLabel=prefs.trayOnMinimize?"停用":"启用",Action=ToggleTray,Reset=()=>ApplyPreferenceChange(()=>{prefs.trayOnMinimize=false;})});
-            e.Add(new SettingEntry{Title="启动时自动检查并下载更新",Detail=prefs.checkUpdates?"启动时读取签名清单；发现新版本后在后台下载并校验，安装前由你确认。":"自动更新已关闭；仍可手动检查更新。",ActionLabel=prefs.checkUpdates?"停用":"启用",Action=ToggleCheckUpdates,Reset=()=>ApplyPreferenceChange(()=>{prefs.checkUpdates=true;})});
+            if(!RuntimeMode.IsUnpackaged) e.Add(new SettingEntry{Title="更新由 Windows 管理",Detail=RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish)});
+            else e.Add(new SettingEntry{Title="启动时自动检查并下载更新",Detail=prefs.checkUpdates?"启动时读取签名清单；发现新版本后在后台下载并校验，安装前由你确认。":"自动更新已关闭；仍可手动检查更新。",ActionLabel=prefs.checkUpdates?"停用":"启用",Action=ToggleCheckUpdates,Reset=()=>ApplyPreferenceChange(()=>{prefs.checkUpdates=true;})});
         }else if(section=="update"){
-        e.Add(new SettingEntry{Title="当前版本",Detail="群星驿站 3.6.1  ·  安装器版本 3.6.1",ActionLabel="关于",Action=()=>Navigate(9)});
-            e.Add(new SettingEntry{Title="手动检查更新",Detail="读取签名更新清单；下载并通过签名校验后，由你选择是否打开安装向导。",ActionLabel="检查",Action=CheckForUpdates});
+        e.Add(new SettingEntry{Title="当前版本",Detail="群星驿站 3.7.0  ·  安装器版本 3.7.0",ActionLabel="关于",Action=()=>Navigate(9)});
+            if(!RuntimeMode.IsUnpackaged) e.Add(new SettingEntry{Title="更新由 Windows 管理",Detail=RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish)});
+            else e.Add(new SettingEntry{Title="手动检查更新",Detail="读取签名更新清单；下载并通过签名校验后，由你选择是否打开安装向导。",ActionLabel="检查",Action=CheckForUpdates});
         }else if(section=="account"){
             e.Add(new SettingEntry{Title="游戏账户",Detail=(Configured?I18n.T("微软登录已配置。"):I18n.T("微软登录尚未启用。"))+I18n.T("可管理离线角色与正版启动器接力。"),ActionLabel="管理",Action=()=>Navigate(6),Gold=true});
         }else if(section=="data"){
@@ -111,7 +114,8 @@ sealed partial class MainWindow {
             e.Add(new SettingEntry{Title="版本数据",Detail="每个版本独立保存模组、资源包与存档。归档或移出列表不会删除原文件。"});
         e.Add(new SettingEntry{Title="清理临时文件与更新缓存",Detail="清理未完成的下载片段与过期更新缓存，不删除游戏资源、模组、存档或配置。",ActionLabel="清理",Action=CacheCleanupDialog});
             e.Add(new SettingEntry{Title="迁移游戏数据",Detail="复制并逐文件校验后切换到新位置；启动器设置与登录信息留在原位。",ActionLabel="迁移",Action=MigrateDataDialog});
-}else{
+            if(!RuntimeMode.IsUnpackaged) e.Add(new SettingEntry{Title="打包版数据位置",Detail=PackagedDataNote(I18n.IsEnglish)});
+        }else{
             e.Add(new SettingEntry{Title="关于群星驿站",Detail="版本信息、群星社区与群星足迹。",ActionLabel="查看",Action=()=>Navigate(9),Gold=true});
             e.Add(new SettingEntry{Title="使用说明",Detail="联机准备与常见操作。",ActionLabel="打开",Action=()=>{guideFromAbout=true;showGuide=true;Navigate(1);}});
         }
@@ -124,10 +128,20 @@ sealed partial class MainWindow {
     void ToggleStartup(){
         if(preview){Notice("预览模式","预览不会修改系统启动项。");return;}
         try{StartupManager.SetEnabled(!StartupManager.IsEnabled());RefreshUI();}
-        catch(Exception ex){Notice("未能修改启动项",ex.Message.Length<200?ex.Message:"请检查当前账户的启动项注册表权限。");}
+        catch(Exception ex){string fallback=RuntimeMode.IsUnpackaged?"请检查当前账户的启动项注册表权限。":"请在 Windows 设置 → 应用 → 启动 中管理 Starpost 的启动任务。";Notice("未能修改启动项",ex.Message.Length<200?ex.Message:fallback);}
     }
     void ToggleTray(){prefs.trayOnMinimize=!prefs.trayOnMinimize;try{ApplyPreferences();RefreshUI();}catch{prefs.trayOnMinimize=!prefs.trayOnMinimize;Notice("未保存","请检查启动器数据目录的写入权限。");}}
-    void ToggleCheckUpdates(){prefs.checkUpdates=!prefs.checkUpdates;try{ApplyPreferences();if(!prefs.checkUpdates)CancelUpdateDownload();SetUpdateAutoStage(prefs.checkUpdates?"idle":"cancelled","","");RefreshUI();}catch{prefs.checkUpdates=!prefs.checkUpdates;Notice("未保存","请检查启动器数据目录的写入权限。");}}
+    void ToggleCheckUpdates(){
+        if(!RuntimeMode.IsUnpackaged){Notice("更新由 Windows 管理",RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish));return;}
+        prefs.checkUpdates=!prefs.checkUpdates;try{ApplyPreferences();if(!prefs.checkUpdates)CancelUpdateDownload();SetUpdateAutoStage(prefs.checkUpdates?"idle":"cancelled","","");RefreshUI();}catch{prefs.checkUpdates=!prefs.checkUpdates;Notice("未保存","请检查启动器数据目录的写入权限。");}
+    }
+    // 打包版数据位置说明：配置根与旧 MSI 默认游戏目录不同；启动时绝不静默迁移旧 MSI 数据。
+    string PackagedDataNote(bool english){
+        string legacy=InstallerDefaults.LegacyMsiDefaultGameFolder();
+        return english
+            ? "Packaged (MSIX) build: settings and sign-in state stay in "+Home+". A fresh install defaults game data to the same folder, not the old MSI default "+legacy+" or its registry DataDir; old MSI data is never migrated automatically. Back up first, then move data manually or choose the folder."
+            : "打包版（MSIX）：配置与登录信息保留在 "+Home+"。全新安装的游戏数据默认也在该目录，不使用旧 MSI 默认目录 "+legacy+" 或旧 MSI 注册表路径，也不会自动迁移旧 MSI 数据。需要迁移时请先备份，再手动复制或选择游戏数据目录。";
+    }
     void ToggleLanguage(){
         prefs.language=prefs.language=="en"?"zh":"en";
         ApplyPreferences();RefreshUI();

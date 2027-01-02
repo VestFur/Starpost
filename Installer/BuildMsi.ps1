@@ -2,11 +2,11 @@
 param(
     [Parameter(Mandatory=$true)][string]$Source,
     [Parameter(Mandatory=$true)][string]$Target,
-    [string]$ProductVersion='3.6.1',
-    [string]$UpgradeMax='3.6.0',
+    [string]$ProductVersion='3.7.0',
+    [string]$UpgradeMax='3.6.1',
     [string]$UpgradeMin='3.4.0',
     [string]$DisplayName='Starpost 群星驿站',
-    [string]$ProductCode='{3DFA0C39-3D65-4C31-B9B8-318702A2FC57}',
+    [string]$ProductCode='{7FC94583-940A-4536-A62A-55EB127939D6}',
     [string]$UpgradeCode='{7B2E4F1A-3C6D-4E8B-9A1F-2D5C8B0E6F33}',
     [string]$RegistryKey='Software\Starpost\Local340',
     [switch]$TestIsolation
@@ -18,7 +18,7 @@ $RegistryKey=$RegistryKey.Trim().TrimStart('\').TrimEnd('\')
 if($RegistryKey -notmatch '^Software\\[A-Za-z0-9_. -]+(\\[A-Za-z0-9_. -]+)*$'){throw 'RegistryKey must be a Software subkey using ASCII letters, digits, spaces, dots, underscores or hyphens.'}
 $Source=(Resolve-Path -LiteralPath $Source).Path
 if($ProductVersion -notmatch '^\d+(\.\d+){1,3}$'){throw 'ProductVersion must be numeric (e.g. 3.4.2)'}
-$fileVersion='3.6.1.0'  # launcher executable version written to the MSI File table
+$fileVersion='3.7.0.0'  # launcher executable version written to the MSI File table
 $productLabel="$DisplayName $ProductVersion"
 $gLauncher='{27730EA0-EEAC-427C-BACE-EDF73EF23DAA}'; $gClient='{918FF731-68C5-4537-BDE7-82C689CA456F}'; $gDataDir='{D3B7F0B2-8A14-4C9E-9D2E-5F1A6B7C8D90}'
 $gDesktop='{6A3F098F-15E2-4F23-8C9A-9A10D730A101}'; $gStartup='{7A0F8EAC-0C54-4A5E-9B8A-27CFC25BB202}'; $gAssoc='{A2AB178E-BD92-4D89-9E48-4A0D6C6E3303}'

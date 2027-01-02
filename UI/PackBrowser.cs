@@ -20,6 +20,9 @@ sealed partial class MainWindow {
         internal PackVersion[] Versions;
         internal string DetailGame="", DetailLoader="", DetailError, Error;
         internal bool LoadingVersions=false;
+        internal bool Searching=false;
+        internal CancellationTokenSource SearchCancel, VersionCancel;
+        internal int SearchGeneration=0, VersionGeneration=0;
     }
     readonly PackBrowserState packState=new PackBrowserState();
     static readonly string[] PackLoaderKeys={"","fabric","forge","neoforge","quilt"};
@@ -88,7 +91,7 @@ sealed partial class MainWindow {
         }
         if(page==null){
             Add(host,HomeCard(I18n.Raw(HomeText(I18n.T("正在获取 Modrinth 整合包列表…"),14,Palette.Muted()))));
-            if(work==null)Dispatcher.BeginInvoke(new Action(()=>{if(tab==2&&downloadSection=="pack"&&packState.Page==null&&packState.Detail==null&&!packState.LoadingVersions&&work==null)PackSearch(packState.Query,packState.Game,packState.Loader,packState.Sort,packState.Offset);}));
+            if(!st.Searching)Dispatcher.BeginInvoke(new Action(()=>{if(tab==2&&downloadSection=="pack"&&packState.Page==null&&packState.Detail==null&&!packState.Searching)PackSearch(packState.Query,packState.Game,packState.Loader,packState.Sort,packState.Offset);}));
             return;
         }
         Add(host,HomeText(I18n.T("搜索结果")+"   ·   "+page.Total+" "+I18n.T("项"),12,Palette.Subtle(),true));
@@ -120,39 +123,60 @@ sealed partial class MainWindow {
             Add(host,nav);
         }
     }
-    void PackSearch(string query,string game,string loader,string sort,int offset){
-        if(work!=null)return;
-        var st=packState;st.Query=query??"";st.Game=(game??"").Trim();st.Loader=loader??"";st.Sort=sort??"relevance";st.Offset=offset;st.Detail=null;st.Error=null;st.Versions=null;
-        RunTask("正在搜索 Modrinth 整合包",async ct=>{
-            try{
-                PackSearchPage page=await Task.Run(()=>PackDiscovery.Search(st.Query,st.Game,st.Loader,st.Sort,st.Offset,ct),ct);
-                st.Page=page;st.Offset=page.Offset;st.Total=page.Total;
-            }catch(OperationCanceledException){throw;}
-            catch(Exception e){
-                if(e is InvalidDataException||e is IOException)st.Error=e.Message;else st.Error=I18n.T("暂时无法连接 Modrinth，请检查网络后重试。");
-            }
-        },false,true,()=>{if(tab==2&&downloadSection=="pack")DownloadPagePro();},true);
+    void PackCancelVersionRequest(){
+        var st=packState;st.VersionGeneration++;
+        if(st.VersionCancel!=null){try{st.VersionCancel.Cancel();}catch{}st.VersionCancel=null;}
+        st.LoadingVersions=false;
+    }
+    async void PackSearch(string query,string game,string loader,string sort,int offset){
+        var st=packState;
+        if(st.SearchCancel!=null){try{st.SearchCancel.Cancel();}catch{}st.SearchCancel=null;}
+        PackCancelVersionRequest();
+        var cts=new CancellationTokenSource();int gen=++st.SearchGeneration;st.SearchCancel=cts;st.Searching=true;
+        st.Query=query??"";st.Game=(game??"").Trim();st.Loader=loader??"";st.Sort=sort??"relevance";st.Offset=offset;st.Detail=null;st.Error=null;st.Versions=null;st.Page=null;st.Total=0;
+        if(tab==2&&downloadSection=="pack"&&!OverlayVisible)DownloadPagePro();
+        try{
+            PackSearchPage page=await Task.Run(()=>PackDiscovery.Search(st.Query,st.Game,st.Loader,st.Sort,st.Offset,cts.Token),cts.Token);
+            if(cts.Token.IsCancellationRequested||st.SearchGeneration!=gen)return;
+            st.Page=page;st.Offset=page.Offset;st.Total=page.Total;
+        }catch(OperationCanceledException){return;}
+        catch(Exception e){
+            if(st.SearchGeneration!=gen)return;
+            if(e is InvalidDataException||e is IOException)st.Error=e.Message;else st.Error=I18n.T("暂时无法连接 Modrinth，请检查网络后重试。");
+        }finally{
+            if(st.SearchGeneration==gen){st.Searching=false;if(ReferenceEquals(st.SearchCancel,cts))st.SearchCancel=null;}
+            cts.Dispose();
+        }
+        if(st.SearchGeneration==gen&&tab==2&&downloadSection=="pack"&&st.Detail==null&&!OverlayVisible)DownloadPagePro();
     }
     void OpenPackDetail(PackSearchHit hit){
         packState.Detail=hit;packState.Versions=null;packState.DetailError=null;packState.DetailGame=packState.Game;packState.DetailLoader=packState.Loader;
         PackLoadVersions(hit,packState.DetailGame,packState.DetailLoader);
     }
-    void PackLoadVersions(PackSearchHit hit,string game,string loader){
-        if(work!=null||hit==null)return;
-        var st=packState;st.DetailGame=(game??"").Trim();st.DetailLoader=loader??"";st.DetailError=null;st.Versions=null;
-        RunTask("正在读取整合包版本",async ct=>{
-            try{
-                PackVersion[] versions=await Task.Run(()=>PackDiscovery.Versions(hit.ProjectId,st.DetailGame,st.DetailLoader,ct),ct);
-                st.Versions=versions;
-            }catch(OperationCanceledException){throw;}
-            catch(Exception e){
-                st.DetailError=(e is InvalidDataException||e is IOException)?e.Message:I18n.T("暂时读不到版本资料，请稍后重试。");
-            }
-        },false,true,()=>{if(tab==2&&downloadSection=="pack")DownloadPagePro();},true);
+    async void PackLoadVersions(PackSearchHit hit,string game,string loader){
+        if(hit==null)return;
+        var st=packState;
+        if(st.VersionCancel!=null){try{st.VersionCancel.Cancel();}catch{}st.VersionCancel=null;}
+        var cts=new CancellationTokenSource();int gen=++st.VersionGeneration;st.VersionCancel=cts;st.LoadingVersions=true;
+        st.DetailGame=(game??"").Trim();st.DetailLoader=loader??"";st.DetailError=null;st.Versions=null;
+        if(tab==2&&downloadSection=="pack"&&st.Detail==hit&&!OverlayVisible)DownloadPagePro();
+        try{
+            PackVersion[] versions=await Task.Run(()=>PackDiscovery.Versions(hit.ProjectId,st.DetailGame,st.DetailLoader,cts.Token),cts.Token);
+            if(cts.Token.IsCancellationRequested||st.VersionGeneration!=gen||st.Detail!=hit)return;
+            st.Versions=versions;
+        }catch(OperationCanceledException){return;}
+        catch(Exception e){
+            if(st.VersionGeneration!=gen||st.Detail!=hit)return;
+            st.DetailError=(e is InvalidDataException||e is IOException)?e.Message:I18n.T("暂时读不到版本资料，请稍后重试。");
+        }finally{
+            if(st.VersionGeneration==gen){st.LoadingVersions=false;if(ReferenceEquals(st.VersionCancel,cts))st.VersionCancel=null;}
+            cts.Dispose();
+        }
+        if(st.VersionGeneration==gen&&st.Detail==hit&&tab==2&&downloadSection=="pack"&&!OverlayVisible)DownloadPagePro();
     }
     void RenderPackDetail(Panel host){
         var st=packState;var hit=st.Detail;
-        var back=new WrapPanel();back.Children.Add(HomeButton("返回整合包列表",()=>{packState.Detail=null;DownloadPagePro();},false));Add(host,back);
+        var back=new WrapPanel();back.Children.Add(HomeButton("返回整合包列表",()=>{PackCancelVersionRequest();packState.Detail=null;DownloadPagePro();},false));Add(host,back);
         var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         var art=PackArt(hit.IconUrl,hit.Title,84);art.Margin=new Thickness(0,0,16,0);grid.Children.Add(art);
         var text=new StackPanel();Grid.SetColumn(text,1);grid.Children.Add(text);
@@ -200,26 +224,38 @@ sealed partial class MainWindow {
         }
     }
     void PackConfirmInstall(PackSearchHit hit,PackVersion version){
-        if(work!=null)return;
-        DialogStart("确认下载此整合包？","先下载并核对文件，再进入现有导入预览；不会直接写入已有版本或自动启动游戏。");
-        TextLine(Dialog,I18n.T("整合包")+"   "+hit.Title,14,"#D0E3F9",3);
-        TextLine(Dialog,I18n.T("版本")+"   "+version.VersionNumber+"   ·   "+(version.Type=="release"?I18n.T("正式"):version.Type=="beta"?I18n.T("测试"):I18n.T("早期预览")),14,"#D0E3F9",3);
-        TextLine(Dialog,I18n.T("文件")+"   "+version.FileName+"   ·   "+PackBytes(version.Size),13,"#D0E3F9",3);
-        TextLine(Dialog,I18n.T("来源")+"   Modrinth / cdn.modrinth.com",13,"#9DB2D4",3);
-        TextLine(Dialog,I18n.T("下载后会校验文件大小与 SHA-512 摘要；兼容性以包内清单为准，导入预览会列出受支持的文件与限制。"),13,"#9DB2D4",3);
-        DialogActions(ActionButton("取消",()=>{Dismiss();DownloadPagePro();}),ActionButton("下载并查看导入预览",()=>{Dismiss();PackDownloadInstall(hit,version);},true));
+        PackDownloadInstall(hit,version);
     }
     void PackDownloadInstall(PackSearchHit hit,PackVersion version){
-        if(work!=null)return;
+        if(preview){
+            DialogStart("确认下载此整合包？","先下载并核对文件，再进入现有导入预览；不会直接写入已有版本或自动启动游戏。");
+            TextLine(Dialog,I18n.T("整合包")+"   "+hit.Title,14,"#D0E3F9",3);
+            TextLine(Dialog,I18n.T("版本")+"   "+version.VersionNumber+"   ·   "+(version.Type=="release"?I18n.T("正式"):version.Type=="beta"?I18n.T("测试"):I18n.T("早期预览")),14,"#D0E3F9",3);
+            TextLine(Dialog,I18n.T("文件")+"   "+version.FileName+"   ·   "+PackBytes(version.Size),13,"#D0E3F9",3);
+            TextLine(Dialog,I18n.T("来源")+"   Modrinth / cdn.modrinth.com",13,"#9DB2D4",3);
+            TextLine(Dialog,I18n.T("下载后会校验文件大小与 SHA-512 摘要；兼容性以包内清单为准，导入预览会列出受支持的文件与限制。"),13,"#9DB2D4",3);
+            DialogActions(ActionButton("取消",()=>{Dismiss();DownloadPagePro();}),ActionButton("下载并查看导入预览",Dismiss,true));
+            return;
+        }
         string cache=Path.Combine(Home,"cache","packs");string downloaded=null;
-        RunTask("正在下载整合包",async ct=>{
-            string file=await Task.Run(()=>PackDiscovery.Download(cache,hit,version,(done,total)=>{
-                Dispatcher.BeginInvoke(new Action(()=>{if(work!=null&&!ct.IsCancellationRequested)ProgressBytes(I18n.T("正在下载整合包")+"   "+hit.Title,done,total);}));
+        RunTask("下载整合包 · "+hit.Title,async ct=>{
+            bool proceed=await TaskConfirm("确认下载此整合包？","先下载并核对文件，再进入现有导入预览；不会直接写入已有版本或自动启动游戏。",delegate(StackPanel panel){
+                TextLine(panel,I18n.T("整合包")+"   "+hit.Title,14,"#D0E3F9",3);
+                TextLine(panel,I18n.T("版本")+"   "+version.VersionNumber+"   ·   "+(version.Type=="release"?I18n.T("正式"):version.Type=="beta"?I18n.T("测试"):I18n.T("早期预览")),14,"#D0E3F9",3);
+                TextLine(panel,I18n.T("文件")+"   "+version.FileName+"   ·   "+PackBytes(version.Size),13,"#D0E3F9",3);
+                TextLine(panel,I18n.T("来源")+"   Modrinth / cdn.modrinth.com",13,"#9DB2D4",3);
+                TextLine(panel,I18n.T("下载后会校验文件大小与 SHA-512 摘要；兼容性以包内清单为准，导入预览会列出受支持的文件与限制。"),13,"#9DB2D4",3);
+            },"下载并查看导入预览","取消","等待确认下载整合包",ct);
+            if(!proceed)throw new OperationCanceledException(ct);
+            ct.ThrowIfCancellationRequested();
+            Progress("正在下载整合包",0);
+            downloaded=await Task.Run(()=>PackDiscovery.Download(cache,hit,version,(done,total)=>{
+                Dispatcher.BeginInvoke(new Action(()=>{if(currentTask!=null&&!ct.IsCancellationRequested)ProgressBytes(I18n.T("正在下载整合包")+"   "+hit.Title,done,total);}));
             },ct),ct);
-            downloaded=file;
-        },false,true,()=>{
+            ct.ThrowIfCancellationRequested();
+        },false,false,()=>{
             if(downloaded!=null)InspectInstance(downloaded,false,null,false);
-        },true);
+        },true,"modrinth-pack",hit.ProjectId+"|"+version.FileName,"pack:"+hit.ProjectId+":"+version.Id);
     }
 }
 }

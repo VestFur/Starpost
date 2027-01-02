@@ -170,6 +170,14 @@ sealed partial class MainWindow {
         Behavior360();
     }
     void RenderUpdateSettings() {
+        if (!RuntimeMode.IsUnpackaged) {
+            updateStatusBlock = HomeText(RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish), 13, Palette.Muted());
+            updateStatusBlock.TextWrapping = TextWrapping.Wrap;
+            updateStatusBlock.Margin = new Thickness(0, 0, 0, 10);
+            Add(settingsHost, ProCard(L("更新由 Windows 管理","Updates managed by Windows"), L("应用由 Windows / App Installer 负责更新；应用内不下载、不运行安装包。","Windows App Installer manages updates; this app never downloads or runs installers."), updateStatusBlock));
+            Setting(settingsHost,L("启动器","Launcher"),LauncherVersion(),Act("update.about",L("版本信息","Version info"),()=>Navigate(9),"secondary"));
+            return;
+        }
         Setting(settingsHost,L("启动时自动检查并下载更新","Check and download on startup"),L("安装前确认","Confirm before installing"),Switch("auto.update","",prefs.checkUpdates,v=>ToggleCheckUpdates()));
         updateStatusBlock = HomeText(UpdateAutoStatusText(), 13, Palette.Muted());
         updateStatusBlock.Margin = new Thickness(0, 0, 0, 10);
@@ -188,6 +196,7 @@ sealed partial class MainWindow {
         Add(settingsHost, ProCard("游戏数据目录", "保存版本、存档、模组与资源包。修改路径不会移动或删除旧数据；可用「迁移游戏数据」逐文件校验后再切换。", ProLine("游戏数据路径", gameRow), dataActions));
         var homePath = ProField(Home, 240, true);
         Add(settingsHost, ProCard("启动器数据目录", "保存启动器设置、缓存与当前 Windows 账户加密的登录信息；与游戏数据分离，固定于本地应用数据目录。", ProLine("启动器数据路径（只读）", homePath), HomeButton("打开启动器数据目录", () => OpenFolder(Home))));
+        if (!RuntimeMode.IsUnpackaged) { var packedNote = HomeText(PackagedDataNote(I18n.IsEnglish), 12, Palette.Muted()); packedNote.TextWrapping = TextWrapping.Wrap; packedNote.Margin = new Thickness(0, 0, 0, 10); Add(settingsHost, packedNote); }
         Add(settingsHost, ProCard("维护", "清理操作只处理启动器管理目录中的临时片段与过期更新缓存，不删除存档、模组、资源包或配置。", HomeButton("清理临时文件与更新缓存", CacheCleanupDialog), HomeButton("查看日志与诊断", () => { int skipped; var list = Library.List(GameRoot, out skipped); var prof = list.FirstOrDefault(g => g.id == prefs.libraryId) ?? list.FirstOrDefault(); if (prof != null) DiagnosticsDialog(prof); else Notice("日志与诊断", "暂无版本；请先新建或导入版本，再查看对应日志与诊断。"); })));
     }
     void RenderAboutSettings() {

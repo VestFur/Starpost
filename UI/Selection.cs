@@ -302,8 +302,9 @@ sealed partial class MainWindow {
         string q=(query??"").Trim();
         return p.Items.Where(x=>(filter==0||filter==1&&x.Required&&!x.Personal||filter==2&&!x.Required&&x.Side!="dependency")&&(q.Length==0||PlanSearchText(p,x).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0)).OrderBy(x=>x.Required?1:0).ToArray();
     }
-    Task<bool> ChoosePlan(ServerEntry item,PlanChoice choice,string directory,CancellationToken ct,string update=null){
+    async Task<bool> ChoosePlan(ServerEntry item,PlanChoice choice,string directory,CancellationToken ct,string update=null){
         ct.ThrowIfCancellationRequested();
+        TaskWaiting("等待确认整合包选择");
         var done=new TaskCompletionSource<bool>();
         ShowUI("PlanOverlay",true);
         UI<Grid>("Header").IsEnabled=false;UI<Grid>("PlayView").IsEnabled=false;UI<Border>("ContentView").IsEnabled=false;
@@ -446,7 +447,8 @@ sealed partial class MainWindow {
             back.Focus();
         };
         render(null,true);
-        return done.Task;
+        try{return await done.Task;}
+        finally{TaskResume();}
     }
 }
 }

@@ -12,7 +12,7 @@ import Build
 D = root.parents[1]
 outdir = D / "tests-350-contentui"
 outdir.mkdir(exist_ok=True)
-team_strings = D / "团队" / "ui-v3" / "i18n-strings.txt"
+team_strings = root / "Tests" / "fixtures" / "content-sync-i18n.txt"
 
 with tempfile.TemporaryDirectory(prefix="SPCUI-") as d:
     out = Path(d)

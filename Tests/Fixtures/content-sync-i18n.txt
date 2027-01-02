@@ -1,0 +1,30 @@
+随服内容同步	Server content sync
+服主的随服清单列出了以下内容变更。请核对后选择要应用的项目；取消不会下载所选内容，也不会写入任何文件。	The server manifest lists these content changes. Review them and choose what to apply; cancelling downloads nothing and writes no files.
+目标	Target
+类别	Category
+大小	Size
+状态	Status
+新增	Added
+更新	Updated
+缺失	Missing
+本地已修改	Locally modified
+本地已修改：默认不选；勾选后会以服务端版本覆盖，覆盖前会先备份原文件。	Locally modified: unselected by default; selecting it restores the server version and backs up the original file before overwriting.
+没有需要确认的内容变更。	No content changes to confirm.
+确认后只下载并写入所选项目；未选项目不下载、不删除。不会写入 options，也不会自动启用资源包或光影包。	After confirmation only the selected items are downloaded and written; unselected items are neither downloaded nor deleted. It does not write options or enable resource packs or shader packs automatically.
+确认继续	Confirm and continue
+仍然启动	Launch anyway
+成功	Succeeded
+随服内容	Server content
+随服内容未应用	Server content was not applied
+随服内容：已取消	Server content: cancelled
+原文件已备份至	Original files backed up to
+没有可写入随服内容的游戏版本。	No game version is available to receive server content.
+未知原因。	Unknown reason.
+随服内容写入失败：	Server content write failed: 
+其余失败项请查看任务记录。	See the task record for the remaining failed items.
+覆盖前已备份原文件至：	Original files were backed up before overwriting:
+随服内容不会自动删除本地文件，也不会写入 options 或自动启用资源包与光影包。	Server content never deletes local files automatically, never writes options, and never enables resource packs or shader packs automatically.
+随服内容未全部完成	Some server content was not applied
+随服内容中有项目未能写入。已成功的项目不受影响，模组同步结果仍以已完成的同步为准；可稍后重新同步补齐。	Some server content items could not be written. Successful items are unaffected and the completed mod sync still counts; sync again later to fill the gaps.
+核对随服内容	Checking server content
+应用随服内容	Applying server content

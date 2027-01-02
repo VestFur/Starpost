@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Starpost MSIX isolation prototype .appinstaller template (App Installer 2021 schema).
+  Tokens replaced by Installer/BuildMsix.ps1:
+    __IDENTITY_NAME__, __PUBLISHER__, __VERSION__, __APPINSTALLER_URI__, __MSIX_URI__
+  NOTE: this is a template for an isolated test only. The URIs are placeholders supplied by the
+  caller; HTTPS hosting, packaging identity and real update/repair behavior are NOT validated here.
+-->
+<AppInstaller
+    xmlns="http://schemas.microsoft.com/appx/appinstaller/2021"
+    Version="1.0.0.0"
+    Uri="__APPINSTALLER_URI__">
+  <MainPackage
+      Name="__IDENTITY_NAME__"
+      Publisher="__PUBLISHER__"
+      Version="__VERSION__"
+      ProcessorArchitecture="x64"
+      Uri="__MSIX_URI__" />
+  <!--
+    OnLaunch: check for updates when the app launches, at most once per 24 hours; show a prompt;
+    UpdateBlocksActivation=false lets the user continue the current launch without updating.
+    AutomaticBackgroundTask: periodic background update check (about every 8 hours, no UI).
+    ForceUpdateFromAnyVersion=false: downgrades are refused (production-safe default).
+  -->
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="24" ShowPrompt="true" UpdateBlocksActivation="false" />
+    <AutomaticBackgroundTask />
+    <ForceUpdateFromAnyVersion>false</ForceUpdateFromAnyVersion>
+  </UpdateSettings>
+</AppInstaller>

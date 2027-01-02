@@ -20,7 +20,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 [assembly:AssemblyTitle("Starpost 群星驿站")]
 [assembly:AssemblyProduct("Starpost")]
-[assembly:AssemblyVersion("3.6.1.0")]
+[assembly:AssemblyVersion("3.7.0.0")]
 
 namespace Starpost {
     sealed class Distribution {
@@ -85,7 +85,12 @@ namespace Starpost {
 #else
         const string LocalFolder="Starpost-Local-330",GateName=@"Local\Starpost.Local.330";
 #endif
+#if TRAIL_PREVIEW
         static readonly string Home=!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("STARPOST_TEST_HOME"))?Environment.GetEnvironmentVariable("STARPOST_TEST_HOME"):System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),LocalFolder);
+#else
+        // 配置根统一由 InstallerDefaults 定义，值为 %LOCALAPPDATA%\Starpost-Local-330；测试可用 STARPOST_TEST_HOME 重定向。
+        static readonly string Home=!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("STARPOST_TEST_HOME"))?Environment.GetEnvironmentVariable("STARPOST_TEST_HOME"):InstallerDefaults.LauncherDataFolder();
+#endif
         static readonly string SettingsFile=System.IO.Path.Combine(Home,"launcher-v22.json");
 
         static T Read<T>(string file) where T:class {
@@ -131,10 +136,16 @@ namespace Starpost {
                 var b=new BitmapImage(); b.BeginInit(); b.StreamSource=stream;b.CacheOption=BitmapCacheOption.OnLoad;b.EndInit();b.Freeze();return b;
             }
         }
+        // 启动参数校验独立成方法：打包版 StartupTask 激活通常不带 --autostart，照样打开主窗口；仅拒绝未知开关或多参数。
+        internal static bool ValidLaunchArguments(string[] args){
+            if(args==null||args.Length==0)return true;
+            if(args.Length>1)return false;
+            return !args[0].StartsWith("--")||args[0]=="--autostart";
+        }
         [STAThread] static int Main(string[] args){
             try{
                 if(args.Length==1&&args[0]=="--check")return CheckDistribution()?0:2;
-                if(args.Length>1||args.Length==1&&args[0].StartsWith("--")&&args[0]!="--autostart")return 4;
+                if(!ValidLaunchArguments(args))return 4;
                 System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
                 var app=new Application();
                 app.DispatcherUnhandledException+=(s,e)=>{
@@ -144,6 +155,11 @@ namespace Starpost {
 #if REVIEW
                 return Screens();
 #else
+                // 打包版与旧 MSI / 非打包运行中的 Starpost 并行会同时写同一配置目录：只提示处理步骤并退出，不自动结束进程、删除文件或迁移数据。
+                if(RuntimeMode.IsPackaged){
+                    LegacyEnvironmentReport legacy=LegacyEnvironment.Detect();
+                    if(legacy.MustBlock){MessageBox.Show(LegacyEnvironment.BlockingMessage(legacy),"群星驿站",MessageBoxButton.OK,MessageBoxImage.Warning);return 0;}
+                }
                 using(var gate=new Mutex(false,GateName)){
                     bool own;
                     try{own=gate.WaitOne(0);}catch(AbandonedMutexException){own=true;}
@@ -250,7 +266,7 @@ namespace Starpost {
             using(var src=Resource("Shell.xaml"))view=(Grid)XamlReader.Load(src);
             Content=view;
             BuiltIn.Prepare();
-            distribution=new Distribution{minecraft=Pin,clientId=AppRegistration.Id,version="3.6.1",address=""};
+            distribution=new Distribution{minecraft=Pin,clientId=AppRegistration.Id,version="3.7.0",address=""};
             prefs=(preview?null:Read<Preferences>(SettingsFile))??new Preferences{follow=true,standard=true};
             if(!preview&&!File.Exists(SettingsFile)){string bc=InstallerDefaults.BootstrapChannel();if(bc!=null)prefs.channel=bc;int bt=InstallerDefaults.BootstrapThreads();if(bt>0)prefs.downloadThreads=bt;}
             NormalizePreferences();
@@ -313,7 +329,7 @@ namespace Starpost {
         void Navigate(int n){
             if(OverlayVisible)return;
             if(n!=tab){EndSelection();objectQuery=null;}
-            HideTasks350();int previous=tab;if(previous!=n)Slide(UI<Grid>("PageRight"),0);
+            int previous=tab;if(previous!=n)Slide(UI<Grid>("PageRight"),0);
             if(n!=1 || (tab!=1 && !showGuide && !localBook)){trailKey=null;trailPage=0;showGuide=false;localBook=false;}
             tab=n;
             ShowUI("Selected",n!=0&&n!=6);
@@ -326,25 +342,21 @@ namespace Starpost {
         void RefreshUI(){
             bool busy=work!=null;
             Fit(ActualWidth>0?ActualWidth:Width,Height);
-            foreach(var key in new[]{"PlayTab","DownloadTab","ServerTab","SettingsTab","Profile"})Btn(key).IsEnabled=!busy;
+            // Running work is reported by the task center and its compact overlay;
+            // navigation stays available and pages never turn into a busy screen.
+            foreach(var key in new[]{"PlayTab","DownloadTab","ServerTab","SettingsTab","Profile"})Btn(key).IsEnabled=true;
             var accountLabel=I18n.Raw(LabelOf("AccountName"));accountLabel.Text=String.IsNullOrEmpty(saved)?L("账户","Account"):saved;
             LabelOf("AccountName").Foreground=tab==6?Palette.AccentText():Palette.Text();
             Btn("Profile").ToolTip=L("账户与角色","Accounts and players");
-            if(busy&&tab!=7&&tab!=0){
-                ShowUI("ContentView",false);ShowUI("PlayView",true);
-                LabelOf("SyncTitle").Text=currentTask==null?L("正在处理","Working"):currentTask.Title;
-                Btn("SyncCancel").IsEnabled=!launching&&!cancelling;
-                Btn("SyncCancel").Content=cancelling?L("正在取消","Cancelling"):L("取消","Cancel");
-                I18n.Apply(view);return;
-            }
             if(tab!=0&&tab!=7){ShowUI("PlayView",false);ShowUI("ContentView",true);}
-            if(tab==7){RenderLibrary(busy);I18n.Apply(view);return;}
+            if(tab==7){RenderLibrary(busy);I18n.Apply(view);RefreshTaskFloatVisibility();return;}
             if(tab==0){
                 LabelOf("SyncTitle").Text=SelectedServer==null?"同步游戏":SelectedServer.name;
                 Btn("SyncCancel").IsEnabled=busy&&!cancelling&&!launching;
-                Btn("SyncCancel").Content=cancelling?"正在取消":"取消";I18n.Apply(view);return;
+                Btn("SyncCancel").Content=cancelling?"正在取消":"取消";I18n.Apply(view);RefreshTaskFloatVisibility();return;
             }
-            if(tab!=0){ShowUI("PageSide",false);Details();I18n.Apply(view);}
+            if(tab!=0){ShowUI("PageSide",false);Details();I18n.Apply(view);UpdateTaskSideBadge();}
+            RefreshTaskFloatVisibility();
         }
     }
 }

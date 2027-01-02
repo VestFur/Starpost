@@ -16,11 +16,9 @@ sealed partial class MainWindow {
         return Library.List(GameRoot,out skipped);
     }
     void RenderLibrary(bool busy){
-        foreach(var key in new[]{"ShelfFrame","GameFocus"})UI<FrameworkElement>(key).IsEnabled=!busy;
-        ShowUI("LibraryStatus",busy||shelfReport!="");ShowUI("LibraryCancel",busy);ShowUI("LibraryMeter",busy);
+        ShowUI("LibraryStatus",shelfReport!="");ShowUI("LibraryCancel",false);ShowUI("LibraryMeter",false);
         Btn("LibraryCancel").IsEnabled=!launching&&!cancelling;
         Btn("LibraryCancel").Content=cancelling?L("正在取消","Cancelling"):L("取消","Cancel");
-        if(busy)return;
         int epoch=++renderCount;
         var shelf=UI<StackPanel>("Shelf");var focus=UI<Grid>("GameFocus");
         bool rowFocus=shelf.IsKeyboardFocusWithin;
@@ -165,7 +163,7 @@ sealed partial class MainWindow {
             label.Margin=new Thickness(9,0,9,0);Add(row,label);player.Content=row;player.ToolTip=label.Text;Add(actions,player);player.IsEnabled=!running;
         }
         mainAction=Act("primary",action,()=>{
-            if(work!=null||OverlayVisible||running||visibleProfile!=p||!CommitTarget(p))return;
+            if(OverlayVisible||running||visibleProfile!=p||!CommitTarget(p))return;
             if(p.archived)ChangeProfile(p,p.name,false);
             else if(p.handoff)OpenGame(p);
             else if(!prepared)PrepareProfile(p,false);

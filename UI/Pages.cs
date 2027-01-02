@@ -118,10 +118,11 @@ sealed partial class MainWindow {
     }
     IInputElement focusBeforeDialog;
     void DialogStart(string title,string text){
+        ccDialogActive=false;
         modalBack=null;
         if(!OverlayVisible)focusBeforeDialog=Keyboard.FocusedElement;
         if(!OverlayVisible)Slide(UI<Border>("DialogCard"),1);
-        HideTasks350();ShowUI("Overlay",true);Dialog.Children.Clear();
+        ShowUI("Overlay",true);RefreshTaskFloatVisibility();Dialog.Children.Clear();
         var footer=UI<StackPanel>("DialogFooter");if(footer!=null)footer.Children.Clear();
         UI<ScrollViewer>("DialogScroll").ScrollToTop();
         UI<Grid>("Header").IsEnabled=false;UI<Grid>("PlayView").IsEnabled=false;UI<Grid>("LibraryView").IsEnabled=false;UI<Border>("ContentView").IsEnabled=false;
@@ -141,11 +142,14 @@ sealed partial class MainWindow {
         if(actions.Length>0)actions[actions.Length-1].Focus();
     }
     void Dismiss(){
+        if(ccDialogActive)ContentStopSearch();
+        ccDialogActive=false;
         modalBack=null;ShowUI("PlanOverlay",false);
         foreach(var panel in new[]{"PlanHeader","PlanBody","PlanFooter"})UI<StackPanel>(panel).Children.Clear();
         Dialog.Children.Clear();ShowUI("Overlay",false);
         var dialogFooter=UI<StackPanel>("DialogFooter");if(dialogFooter!=null)dialogFooter.Children.Clear();
         UI<Grid>("Header").IsEnabled=true;UI<Grid>("PlayView").IsEnabled=true;UI<Grid>("LibraryView").IsEnabled=true;UI<Border>("ContentView").IsEnabled=true;
+        RefreshTaskFloatVisibility();
         if(focusBeforeDialog!=null&&!OverlayVisible){var target=focusBeforeDialog as FrameworkElement;focusBeforeDialog=null;if(target!=null&&target.IsVisible&&target.IsEnabled)Dispatcher.BeginInvoke(new Action(()=>{try{target.Focus();}catch{}}));}
         if(work==null&&portalOp==null&&updateReadyPromptPending&&!updateClosed&&verifiedUpdate!=null&&verifiedInstallerPath!=null&&File.Exists(verifiedInstallerPath)){updateReadyPromptPending=false;ShowVerifiedDialog(verifiedUpdate,verifiedInstallerPath);}
     }

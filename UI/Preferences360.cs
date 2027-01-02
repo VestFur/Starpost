@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Windows;
 using System.Windows.Controls;
 namespace Starpost {
 sealed partial class MainWindow {
@@ -18,6 +19,12 @@ sealed partial class MainWindow {
         Setting(host,L("减弱动画","Reduce motion"),null,Switch("motion","",prefs.reducedMotion,v=>ProSave(()=>prefs.reducedMotion=v,"已保存",true)));
         Setting(host,I18n.T("最小化到托盘"),null,Switch("tray","",prefs.trayOnMinimize,v=>ToggleTray()));
         Setting(host,I18n.T("登录 Windows 后打开主窗口"),null,Switch("startup","",StartupManager.IsEnabled(),v=>ToggleStartup()));
+        if(!RuntimeMode.IsUnpackaged){
+            var startupNote=HomeText(StartupManager.DetailText(I18n.IsEnglish),12,Palette.Muted());
+            startupNote.TextWrapping=TextWrapping.Wrap;startupNote.Margin=new Thickness(0,0,0,10);host.Children.Add(startupNote);
+            var updateNote=HomeText(RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish),12,Palette.Muted());
+            updateNote.TextWrapping=TextWrapping.Wrap;host.Children.Add(updateNote);
+        }
     }
 }
 }

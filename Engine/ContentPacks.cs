@@ -422,7 +422,7 @@ namespace Starpost {
             try{
                 ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="Starpost/3.6.1 (Windows; content pack browser)";
+                req.UserAgent="Starpost/3.7.0 (Windows; content pack browser)";
                 req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.CookieContainer=null;
                 req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
                 req.Timeout=req.ReadWriteTimeout=12000;
@@ -481,7 +481,7 @@ namespace Starpost {
         static void FetchToFile(ContentSearchHit hit,string dest,Action<string,int> progress,CancellationToken ct){
             ValidateDownloadUrl(hit.Url,hit.ProjectId,hit.VersionId,hit.FileName);
             var uri=new Uri(hit.Url);var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.AllowAutoRedirect=false;req.Timeout=30000;req.ReadWriteTimeout=30000;req.UserAgent="Starpost/3.6.1";
+            req.AllowAutoRedirect=false;req.Timeout=30000;req.ReadWriteTimeout=30000;req.UserAgent="Starpost/3.7.0";
             try{
                 using(ct.Register(req.Abort))using(var response=(HttpWebResponse)req.GetResponse()){
                     Need(response.StatusCode==HttpStatusCode.OK,"下载源返回异常状态。");

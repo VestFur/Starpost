@@ -26,6 +26,7 @@ sealed partial class MainWindow {
     }
 
     string UpdateAutoStatusText() {
+        if (!RuntimeMode.IsUnpackaged) return RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish);
         if (!prefs.checkUpdates) return I18n.T("自动更新已关闭；仍可手动检查更新。");
         if (AppUpdates.ConfigurationProblem() != null) return I18n.T("更新服务尚未配置；完成发布配置后，自动与手动检查才会生效。");
         switch (updateAutoStage) {
@@ -48,6 +49,7 @@ sealed partial class MainWindow {
 
     // 启动时检查一次已配置的签名清单；开启自动更新时在后台下载并校验，完成后只提示，不自动安装。
     void StartupUpdateCheck() {
+        if (!RuntimeMode.IsUnpackaged) { if (updateStatusBlock != null) updateStatusBlock.Text = RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish); return; }
         if (preview || !prefs.checkUpdates || updateChecking || updateDownload != null || AppUpdates.IsDownloading) return;
         if (AppUpdates.ConfigurationProblem() != null) return;
         EnsureUpdateLifecycle();
@@ -55,6 +57,7 @@ sealed partial class MainWindow {
     }
 
     void CheckForUpdates() {
+        if (!RuntimeMode.IsUnpackaged) { ShowManagedUpdateNotice(); return; }
         if (preview) { Notice("检查更新", "预览模式不发起网络请求。"); return; }
         if (updateChecking) { Notice("检查更新", "正在检查更新，请稍候。"); return; }
         if (updateDownload != null || AppUpdates.IsDownloading) { Notice("检查更新", "已有更新正在下载，请等待当前下载完成。"); return; }
@@ -65,6 +68,7 @@ sealed partial class MainWindow {
     }
 
     async void RunUpdateCheck(bool startup) {
+        if (!RuntimeMode.IsUnpackaged) { if (updateStatusBlock != null) updateStatusBlock.Text = RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish); return; }
         if (updateChecking) return;
         updateChecking = true;
         if (startup) SetUpdateAutoStage("checking", "", "");
@@ -106,11 +110,12 @@ sealed partial class MainWindow {
 
     static string LauncherVersion() {
         Version v = typeof(MainWindow).Assembly.GetName().Version;
-        if (v == null) return "3.6.1";
+        if (v == null) return "3.7.0";
         return v.Major + "." + v.Minor + "." + (v.Build < 0 ? 0 : v.Build);
     }
 
     void ShowUpdateDialog(UpdateInfo info) {
+        if (!RuntimeMode.IsUnpackaged) { ShowManagedUpdateNotice(); return; }
         if (verifiedUpdate != null && verifiedInstallerPath != null && File.Exists(verifiedInstallerPath) &&
             String.Equals(verifiedUpdate.Version, info.Version, StringComparison.OrdinalIgnoreCase) &&
             String.Equals(verifiedUpdate.Sha256, info.Sha256, StringComparison.OrdinalIgnoreCase)) {
@@ -131,6 +136,7 @@ sealed partial class MainWindow {
     void StartUpdateDownload(UpdateInfo info) { StartUpdateDownload(info, false); }
 
     void StartUpdateDownload(UpdateInfo info, bool background) {
+        if (!RuntimeMode.IsUnpackaged) { ShowManagedUpdateNotice(); return; }
         if (updateDownload != null || AppUpdates.IsDownloading) {
             if (!background) Notice("下载更新", "已有更新正在下载，请等待当前下载完成。");
             return;
@@ -145,6 +151,7 @@ sealed partial class MainWindow {
     }
 
     void ShowDownloadDialog(UpdateInfo info) {
+        if (!RuntimeMode.IsUnpackaged) { ShowManagedUpdateNotice(); return; }
         DialogStart("正在下载更新", "更新包保存到临时目录；下载完成后立即进行大小、SHA-256、Windows 数字签名和证书指纹校验。");
         Add(Dialog, Copy("群星驿站 " + info.Version, 24, "#FFE1A4", true));
         TextLine(Dialog, "安装包大小：" + FormatUpdateBytes(info.Size) + "    来源：" + UpdateHost(info.Url), 13, "#C3D0E8", 8);
@@ -167,6 +174,7 @@ sealed partial class MainWindow {
     }
 
     async void RunUpdateDownload(UpdateInfo info, CancellationTokenSource cts, bool background) {
+        if (!RuntimeMode.IsUnpackaged) { if (updateDownload == cts) updateDownload = null; try { cts.Dispose(); } catch { } ShowManagedUpdateNotice(); return; }
         try {
             string path = await Task.Run(delegate {
                 return AppUpdates.DownloadAndVerify(info, cts.Token, delegate(long done, long total) { ReportUpdateProgress(cts, done, total); });
@@ -210,6 +218,7 @@ sealed partial class MainWindow {
     }
 
     void ShowVerifiedDialog(UpdateInfo info, string path) {
+        if (!RuntimeMode.IsUnpackaged) { updateReadyPromptPending = false; ShowManagedUpdateNotice(); return; }
         updateReadyPromptPending = false;
         DialogStart("更新已校验", "安装包已下载到临时目录并通过全部校验。群星驿站不会自动运行它，也不会改动或关闭正在运行的程序。");
         Add(Dialog, Copy("群星驿站 " + info.Version + "  ·  " + info.Channel, 24, "#FFE1A4", true));
@@ -226,12 +235,18 @@ sealed partial class MainWindow {
     }
 
     void LaunchVerifiedInstaller(UpdateInfo info, string path) {
+        if (!RuntimeMode.IsUnpackaged) { ShowManagedUpdateNotice(); return; }
         try {
             AppUpdates.OpenInstaller(info, path);
             Notice("安装向导已打开", "请按安装向导提示完成升级。群星驿站不会自动退出或替换正在运行的程序。");
         } catch (Exception ex) {
             Notice("未能打开安装向导", UpdateProblem(ex));
         }
+    }
+
+    // 打包版的统一提示：不启动 stable.json 下载、不打开安装包，只说明由 Windows / App Installer 管理。
+    void ShowManagedUpdateNotice() {
+        Notice(L("更新由 Windows 管理", "Updates managed by Windows"), RuntimeMode.ManagedUpdatesNotice(I18n.IsEnglish));
     }
 
     static string UpdateProblem(Exception ex) {

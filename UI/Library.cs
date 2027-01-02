@@ -34,7 +34,7 @@ sealed partial class MainWindow {
         UI<TextBox>("ShelfQuery").TextChanged+=(s,e)=>{
             bool empty=UI<TextBox>("ShelfQuery").Text=="";
             ShowUI("QueryHint",empty);ShowUI("ClearQuery",!empty);
-            manageId=null;if(work==null&&tab==7)RefreshShelf();
+            manageId=null;if(tab==7)RefreshShelf();
         };
         On("RefreshShelf",()=>{
             if(refreshFeedback!=null)refreshFeedback.Stop();
@@ -157,7 +157,7 @@ sealed partial class MainWindow {
             launching=true;RefreshUI();Progress(mode=="offline"?"正在核对本机游戏文件 · "+offlineName:"正在启动 "+p.name,-1);
             var game=mode=="offline"?await Task.Run(()=>Engine.LaunchLocal(root,p,offlineName,ct)):await Task.Run(()=>Engine.LaunchLibrary(root,p.id,p.mc,p.Runtime,account,address));
             if(game==null)throw new IOException("未收到游戏进程，请检查运行环境。");
-            games[p.id]=game;MarkStarted(p);game.Exited+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(tab==7&&work==null&&!OverlayVisible)RefreshShelf();}));
+            games[p.id]=game;MarkStarted(p);game.Exited+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(tab==7&&!OverlayVisible)RefreshShelf();}));
             game.EnableRaisingEvents=true;report=mode=="offline"?"已启动 "+p.name+" · 离线角色 "+offlineName:mode=="thirdparty"?"已启动 "+p.name+" · 第三方账户 "+account.Name:"已启动 "+p.name;
         },false,true);
     }

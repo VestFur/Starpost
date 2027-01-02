@@ -10,48 +10,12 @@ sealed partial class MainWindow {
     void Cancel(){
         if(work==null||launching||cancelling)return;
         cancelling=true;Dismiss();Progress(L("正在取消…","Cancelling…"),-1);RefreshUI();
-        work.Cancel();
+        try{work.Cancel();}catch{}
     }
-    async void RunTask(string title,Func<CancellationToken,Task> action,bool manageGame=false,bool libraryJob=false,Action complete=null,bool retryable=false){
-        if(work!=null||OverlayVisible||preview)return;
-        reading++;
-        var task=new CancellationTokenSource();work=task;
-        var rec=StartTaskRecord(title);rec.Retry=retryable?new Action(()=>RunTask(title,action,manageGame,libraryJob,complete,retryable)):null;
-        cancelling=launching=false;report="";
-        Progress(title,-1);RefreshUI();
-        string problem=null;bool loginError=false,success=false;
-        try{
-            await action(task.Token);success=!task.IsCancellationRequested;
-        }catch(OperationCanceledException){report="已取消，可以重试";}
-        catch(Exception e){
-            if(task.IsCancellationRequested)report="已取消，可以重试";
-            else{
-                loginError=e is Auth.LoginError;
-                bool expected=e is IOException||e is InvalidDataException||e is InvalidOperationException;
-                problem=expected&&e.Message.Length<=200&&!e.Message.Contains("://")?e.Message:"请检查网络、本机目录和可用空间，然后再试。";
-                report="未完成";
-            }
-        }
-        FinishTaskRecord(rec,success?"已完成":(report=="已取消，可以重试"?"已取消":"未完成"),problem??report);
-        {
-            task.Dispose();work=null;launching=cancelling=false;Dismiss();
-            if(exitAfterWork)Close();
-            else{
-                if(libraryJob){shelfReport=report;report="";RefreshUI();if(success&&complete!=null&&!OverlayVisible)complete();}
-                else {
-                    if(!manageGame)Navigate(3);
-                    await ReadState();
-                    if(success&&complete!=null&&!OverlayVisible&&!exitAfterWork&&work==null&&tab==3)complete();
-                }
-                if(manageGame&&work==null&&!exitAfterWork){gameHint=report;Navigate(6);}
-                if(problem!=null&&work==null&&!exitAfterWork){
-                    DialogStart(loginError?"游戏账号未能核验":"这一步没有完成",problem);
-                    if(libraryJob&&!loginError)DialogActions(ActionButton("返回开始游戏",Dismiss,true));
-                    else if(loginError||manageGame)DialogActions(ActionButton("管理游戏账号",()=>{Dismiss();Navigate(6);},true));
-                    else DialogActions(ActionButton("返回",Dismiss),ActionButton("重试",()=>{Dismiss();RunTask(title,action,manageGame,libraryJob,complete);},true));
-                }
-            }
-        }
+    void RunTask(string title,Func<CancellationToken,Task> action,bool manageGame=false,bool libraryJob=false,Action complete=null,bool retryable=false,string source=null,string targetId=null,string dedupeKey=null){
+        if(OverlayVisible||preview)return;
+        var job=new TaskJob{Title=title,Action=action,ManageGame=manageGame,LibraryJob=libraryJob,Complete=complete,Retryable=retryable,Source=source,TargetId=targetId,DedupeKey=dedupeKey};
+        SubmitTask(job,false);
     }
     async Task<GameAccount> SignIn(CancellationToken ct,string expected=null){
         Progress("等待微软登录",-1);

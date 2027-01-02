@@ -1,13 +1,14 @@
-# 群星驿站 · Starpost 3.6.1
+# 群星驿站 · Starpost 3.7.0
 
 Windows x64、.NET Framework 4.8、WPF。安装前备份配置和游戏数据。已有用户用同一安装范围运行安装向导并确认原路径。安装向导与 MSI 使用自签代码签名证书，便携 ZIP 用 SHA-256 核对。
 
+- 游戏库、下载页与多人联机的耗时操作统一进入任务中心：同一时间运行一个任务，其余顺序排队；分组显示等待确认、进行中、排队中、已完成与失败或取消，可取消、重试或清除已完成。新建版本、下载与同步在后台进行时，版本库和其他页面仍可操作；任务记录仅保留在本次运行。
 - 游戏库左侧切换版本，右侧进入安装、启动与六类管理。选中一批文件后按当前结果处理，Esc 优先退出浮层或选择模式。截图和存档可回收，恢复备份默认新建副本。
 - 右上账户支持离线角色、微软与第三方入口。离线皮肤保存在本机并用于启动器预览。微软登录需要已有获准应用配置。
 - 设置提供全局默认值，版本设置可单独覆盖。内存建议按启用的模组估算，手填值单独保留。
 - 下载页可从版本目录进入加载器向导，也可打开整合包、模组、本地导入和内容中心。游戏内启用顺序以游戏为准。
 - 启动器更新与随服内容同步沿用 3.5.1 的两个独立签名通道。自动检查默认开启，保留已有偏好，安装前需确认。手动入口位于设置 → 安装与更新。3.5.0 需要手动升级。
-- 多人联机可以只填服务器地址。保存后读取状态和随服清单，按服务器编号缓存并校验签名、序号和时间。确认同步才写入实例。手动来源与无清单路径仍可用。3.6.1 修复本群条目按服务器地址读取随服签名清单、离线回退同地址缓存，以及同步成功后更新当前版本。
+- 多人联机可以只填服务器地址。保存后读取状态和随服清单，按服务器编号缓存并校验签名、序号和时间。确认同步才写入实例。手动来源与无清单路径仍可用。3.6.1 起，本群条目按服务器地址读取随服签名清单，离线回退同地址缓存，同步成功后更新当前版本。
 
 ## 构建环境与命令
 
@@ -20,11 +21,11 @@ Windows x64、.NET Framework 4.8、WPF。安装前备份配置和游戏数据。
 
 ```powershell
 python -IB -X utf8 Build.py
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Installer\BuildMsi.ps1 -Source .\portable -Target .\dist\Starpost-3.6.1-win-x64.msi
-python -IB -X utf8 .\Installer\build_wizard.py .\dist\Starpost-3.6.1-win-x64.msi .\dist\Starpost-Setup-3.6.1-win-x64.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Installer\BuildMsi.ps1 -Source .\portable -Target .\dist\Starpost-3.7.0-win-x64.msi
+python -IB -X utf8 .\Installer\build_wizard.py .\dist\Starpost-3.7.0-win-x64.msi .\dist\Starpost-Setup-3.7.0-win-x64.exe
 ```
 
-第一条命令编译启动器并生成 `portable/` 与 `Starpost-3.6.1-win-x64.zip`；第二条从 `portable/` 的六个载荷生成当前账户 MSI；第三条把同一 MSI 嵌入普通安装向导。发布包默认产品代码为 `{3DFA0C39-3D65-4C31-B9B8-318702A2FC57}`，沿用升级代码 `{7B2E4F1A-3C6D-4E8B-9A1F-2D5C8B0E6F33}`，可从 3.4.0–3.6.0 升级并保留游戏数据。MSI 脚本另提供 `-ProductVersion`、`-ProductCode`、`-UpgradeMax`、`-RegistryKey` 与 `-TestIsolation` 参数；隔离测试必须同时更换安装位置与数据目录，不复用正式产品身份。
+第一条命令编译启动器并生成 `portable/` 与 `Starpost-3.7.0-win-x64.zip`；第二条从 `portable/` 的六个载荷生成当前账户 MSI；第三条把同一 MSI 嵌入普通安装向导。发布包默认产品代码为 `{7FC94583-940A-4536-A62A-55EB127939D6}`，沿用升级代码 `{7B2E4F1A-3C6D-4E8B-9A1F-2D5C8B0E6F33}`，可从 3.4.0–3.6.1 升级并保留游戏数据。MSI 脚本另提供 `-ProductVersion`、`-ProductCode`、`-UpgradeMax`、`-RegistryKey` 与 `-TestIsolation` 参数；隔离测试必须同时更换安装位置与数据目录，不复用正式产品身份。
 
 构建默认写入空的应用 ID。需要使用内嵌微软登录时，先将已获准用于 Minecraft 服务的公共应用 ID 传入构建命令：
 
@@ -38,7 +39,7 @@ python -IB -X utf8 Build.py --approved-client-id <公共应用 GUID>
 
 本地构建命令生成未签名包，不能用于替换稳定更新。正式交付先签 MSI，再将该 MSI 嵌入向导并签署 EXE。生产清单须用现有发布签名流程制作，单独核验安装包摘要、大小与证书指纹。不得把签名材料加入源码。
 
-Tests 包含历史回归及回环测试。旧界面脚本对导航结构和按钮文案有硬编码，改版以当前实窗操作为准。自动化应指定独立的 STARPOST_TEST_HOME 与临时目录，勿指向现役。运行前检查脚本输出目录和证书测试要求。
+Tests 包含历史回归及回环测试。旧界面脚本对导航结构和按钮文案有硬编码，改版以当前实窗操作为准。自动化应指定独立的 STARPOST_TEST_HOME 与临时目录，勿指向现役。运行前检查脚本输出目录和证书测试要求。`Installer/BuildMsix.ps1` 用于在隔离条件构建 MSIX 原型，仅配合测试证书，不是可公开分发的生产安装包；打包运行时模式、StartupTask 与更新托管说明见 `Installer/Msix/README.md`。
 
 ## 目录
 

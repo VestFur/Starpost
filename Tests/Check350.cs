@@ -132,7 +132,7 @@ sealed partial class MainWindow {
         w.prefs.libraryId=p.id;w.manageId=null;w.SetProfile(p.id,false);
         shell.Measure(new Size(1240,760));shell.Arrange(new Rect(0,0,1240,760));shell.UpdateLayout();Pump350();
         // ---- Home ----
-        var focus=w.UI<StackPanel>("GameFocus");string home=Texts350(focus);
+        var focus=w.UI<Grid>("GameFocus");string home=Texts350(focus);
         Check350.That(home.Contains("当前版本")&&home.Contains("星耀版本")&&home.Contains("尚未选择离线角色")&&home.Contains("离线角色")&&home.Contains("管理账户")&&Button350(focus,"安装游戏")!=null,"home shows compact account strip, offline mode, current version and install action");
         Check350.That(!home.Contains("身份与启动")&&Button350(focus,"身份与启动")==null&&Button350(focus,"保存当前配置")==null&&Button350(focus,"第三方账户")==null&&Button350(focus,"微软账户")==null&&Button350(focus,"离线角色")==null&&Button350(focus,"选用此角色")==null,"home removed the legacy identity card and role buttons");
         Check350.That(Button350(focus,"安装游戏").Style==(Style)w.view.Resources["Gold"],"home primary action uses the primary button style");
@@ -170,7 +170,7 @@ sealed partial class MainWindow {
         Check350.That(roster.Choice(other.id)=="SkyPlayer"&&w.prefs.loginModes[other.id]=="offline"&&roster.Choice(p.id)=="SkyPlayer"&&w.prefs.loginModes[p.id]=="offline","per-version selections are stored independently");
         Check350.That((w.prefs.authMode??"<null>")==globalBefore,"selecting a role for a second version still leaves global auth untouched");
         Click350(w.Body,"返回开始页");
-        w.prefs.libraryId=p.id;w.manageId=null;w.Navigate(7);focus=w.UI<StackPanel>("GameFocus");home=Texts350(focus);
+        w.prefs.libraryId=p.id;w.manageId=null;w.Navigate(7);focus=w.UI<Grid>("GameFocus");home=Texts350(focus);
         Check350.That(home.Contains("SkyPlayer")&&home.Contains("离线角色")&&Button350(focus,"管理账户")!=null,"home account strip reflects the chosen offline role");
         var ready=new StackPanel();w.RenderHomeFocus(ready,p,false,true,false,0);string readyText=Texts350(ready);var launchButton=Button350(ready,"启动游戏");
         Check350.That(readyText.Contains("SkyPlayer")&&readyText.Contains("离线角色")&&launchButton!=null&&Button350(ready,"选择离线角色")==null,"ready offline home keeps the role and surfaces launch");
@@ -183,38 +183,38 @@ sealed partial class MainWindow {
         w.prefs.authMode="";w.prefs.loginModes.Remove(p.id);w.prefs.loginModes.Remove(other.id);w.prefs.libraryId=p.id;w.manageId=null;w.SetProfile(p.id,false);
         // ---- Manage 350: five categories, three-state settings, scoped writes ----
         w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="overview";w.Navigate(7);
-        focus=w.UI<StackPanel>("GameFocus");string mgr=Texts350(focus);
+        focus=w.UI<Grid>("GameFocus");string mgr=Texts350(focus);
         Check350.That(mgr.Contains("概览")&&mgr.Contains("当前版本的身份、状态与常用入口。")&&mgr.Contains("常用入口")&&mgr.Contains("版本信息")&&Button350(focus,"编辑名称、描述、图标与分类")!=null&&Button350(focus,"复制目录路径")!=null,"manage overview shows identity, state and common entries");
         Check350.That(Button350(focus,"管理存档")!=null&&Button350(focus,"管理模组")!=null&&Button350(focus,"查看截图")!=null&&Button350(focus,"打开版本目录")!=null,"overview keeps the four common actions");
         Check350.That(Buttons350(focus,"概览").Count==1&&Buttons350(focus,"启动设置").Count==1&&Buttons350(focus,"模组").Count==1&&Buttons350(focus,"导出").Count==1&&Buttons350(focus,"版本数据").Count==1,"manage exposes exactly five left navigation categories");
-        Click350(focus,"启动设置");focus=w.UI<StackPanel>("GameFocus");string launch=Texts350(focus);
+        Click350(focus,"启动设置");focus=w.UI<Grid>("GameFocus");string launch=Texts350(focus);
         Check350.That(launch.Contains("启动设置")&&launch.Contains("仅作用于当前版本；不修改全局默认与其他版本。")&&launch.Contains("需要 Java 21 x64。当前实际环境：")&&launch.Contains("全局默认：")&&launch.Contains("游戏内存")&&launch.Contains("默认登录方式与自动进入服务器")&&launch.Contains("此版本的登录方式"),"launch page states current-version scope, Java, memory and login sections");
         Check350.That(Buttons350(focus,"跟随全局").Count==2&&Buttons350(focus,"自动选择").Count==1&&Buttons350(focus,"自动分配").Count==1&&Buttons350(focus,"自定义").Count==2,"launch page offers three-state Java and memory controls");
         GameProfile beforeP=Library.SettingsFor(sandbox,p.id),beforeO=Library.SettingsFor(sandbox,other.id);
         string globalJavaBefore2=w.prefs.defaultJava??"";
         // custom Java only reveals its editor until a real javaw.exe is selected
-        var customsJava=Buttons350(focus,"自定义");customsJava[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();focus=w.UI<StackPanel>("GameFocus");
+        var customsJava=Buttons350(focus,"自定义");customsJava[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();focus=w.UI<Grid>("GameFocus");
         Check350.That(Visible350(Button350(focus,"浏览 javaw.exe"))&&Texts350(focus).Contains("尚未选择 javaw.exe")&&Library.SettingsFor(sandbox,p.id).ResolvedJavaMode==beforeP.ResolvedJavaMode,"custom Java chip reveals the editor without writing a setting");
-        Click350(focus,"自动选择");focus=w.UI<StackPanel>("GameFocus");GameProfile st=Library.SettingsFor(sandbox,p.id),ot=Library.SettingsFor(sandbox,other.id);
+        Click350(focus,"自动选择");focus=w.UI<Grid>("GameFocus");GameProfile st=Library.SettingsFor(sandbox,p.id),ot=Library.SettingsFor(sandbox,other.id);
         Check350.That(st.ResolvedJavaMode=="auto"&&ot.ResolvedJavaMode==beforeO.ResolvedJavaMode&&(w.prefs.defaultJava??"")==globalJavaBefore2&&Texts350(focus).Contains("已改为自动选择适合此版本的 Java。"),"Java auto mode changes only the current version and keeps the global default");
-        Click350(focus,"跟随全局");focus=w.UI<StackPanel>("GameFocus");
+        Click350(focus,"跟随全局");focus=w.UI<Grid>("GameFocus");
         Check350.That(Library.SettingsFor(sandbox,p.id).ResolvedJavaMode=="inherit"&&Library.SettingsFor(sandbox,other.id).ResolvedJavaMode==beforeO.ResolvedJavaMode,"Java inherit mode is restored for the current version only");
         // memory: entering custom mode alone must not write the disk
-        var customsMem=Buttons350(focus,"自定义");customsMem[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();focus=w.UI<StackPanel>("GameFocus");
+        var customsMem=Buttons350(focus,"自定义");customsMem[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();focus=w.UI<Grid>("GameFocus");
         var ramSlider=Slider350(focus);
         Check350.That(ramSlider!=null&&Visible350(ramSlider)&&ramSlider.Minimum==1024&&ramSlider.Maximum==32768,"memory custom mode reveals the 1024-32768 slider");
         Check350.That(Library.SettingsFor(sandbox,p.id).heapMiB==beforeP.heapMiB&&Library.SettingsFor(sandbox,p.id).memoryAuto==beforeP.memoryAuto,"opening custom memory does not persist anything yet");
-        ramSlider.Value=9216;Pump350();focus=w.UI<StackPanel>("GameFocus");
+        ramSlider.Value=9216;Pump350();focus=w.UI<Grid>("GameFocus");
         Check350.That(TextBox350(focus,"9216")!=null&&Library.SettingsFor(sandbox,p.id).heapMiB==beforeP.heapMiB,"moving the memory slider edits the field but does not persist until save");
-        Click350(focus,"保存自定义内存");Pump350();focus=w.UI<StackPanel>("GameFocus");GameProfile stm=Library.SettingsFor(sandbox,p.id),otm=Library.SettingsFor(sandbox,other.id);
+        Click350(focus,"保存自定义内存");Pump350();focus=w.UI<Grid>("GameFocus");GameProfile stm=Library.SettingsFor(sandbox,p.id),otm=Library.SettingsFor(sandbox,other.id);
         Check350.That(Texts350(focus).Contains("已保存当前版本的自定义内存。")&&stm.heapMiB==9216&&!stm.memoryAuto&&Texts350(focus).Contains("9216"),"saving custom memory applies 9216 MiB to the current version");
         Check350.That(otm.heapMiB==beforeO.heapMiB&&otm.memoryAuto==beforeO.memoryAuto,"custom memory leaves other versions untouched");
         Check350.That((w.prefs.defaultHeapMiB<=0?3072:w.prefs.defaultHeapMiB)==(beforeP.heapMiB<=0?3072:beforeP.heapMiB),"custom memory does not replace the global default heap");
         int globalHeapBeforeModes=w.prefs.defaultHeapMiB;
-        Click350(focus,"自动分配");focus=w.UI<StackPanel>("GameFocus");GameProfile sma=Library.SettingsFor(sandbox,p.id),oma=Library.SettingsFor(sandbox,other.id);
+        Click350(focus,"自动分配");focus=w.UI<Grid>("GameFocus");GameProfile sma=Library.SettingsFor(sandbox,p.id),oma=Library.SettingsFor(sandbox,other.id);
         Check350.That(sma.memoryAuto&&!oma.memoryAuto&&oma.heapMiB==beforeO.heapMiB&&w.prefs.defaultHeapMiB==globalHeapBeforeModes&&Texts350(focus).Contains("内存已改为自动分配。"),"memory auto mode changes only the current version and keeps other versions/global default");
         var followMem=Buttons350(focus,"跟随全局");Check350.That(followMem.Count==2,"both Java and memory expose a follow-global choice");
-        followMem[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();focus=w.UI<StackPanel>("GameFocus");GameProfile smf=Library.SettingsFor(sandbox,p.id),omf=Library.SettingsFor(sandbox,other.id);
+        followMem[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();focus=w.UI<Grid>("GameFocus");GameProfile smf=Library.SettingsFor(sandbox,p.id),omf=Library.SettingsFor(sandbox,other.id);
         Check350.That(!smf.memoryAuto&&smf.heapMiB==0&&!omf.memoryAuto&&omf.heapMiB==beforeO.heapMiB&&w.prefs.defaultHeapMiB==globalHeapBeforeModes&&Texts350(focus).Contains("内存已改为跟随全局。"),"memory inherit mode applies to the current version only and preserves global defaults");
         // advanced options stay scoped to the current version
         var exp=Collect350<Expander>(focus).FirstOrDefault();
@@ -222,17 +222,17 @@ sealed partial class MainWindow {
         exp.IsExpanded=true;Pump350();
         string adv=Texts350(exp);
         Check350.That(adv.Contains("版本隔离始终启用：每个版本使用独立的 game 目录，共享资源与运行时不会改变其他版本。")&&adv.Contains("游戏窗口标题（自定义信息）")&&adv.Contains("留空使用游戏默认标题；填写后，游戏窗口标题会被替换为这段文字。")&&adv.Contains("全屏启动")&&adv.Contains("保存当前版本高级选项")&&Button350(exp,"JVM 模板与完整选项")!=null,"expanded advanced options show window title, display and scoped save");
-        Click350(exp,"保存当前版本高级选项");Pump350();focus=w.UI<StackPanel>("GameFocus");
+        Click350(exp,"保存当前版本高级选项");Pump350();focus=w.UI<Grid>("GameFocus");
         Check350.That(Texts350(focus).Contains("已保存当前版本的窗口标题、显示与启动参数。")&&Library.SettingsFor(sandbox,p.id).windowTitle=="","saving advanced options uses saved values without altering other versions");
         // login mode on the launch page is per-version
         var loginCombo=Combo350(focus,"第三方账户");
         Check350.That(loginCombo!=null,"launch page exposes the per-version login combo");
-        loginCombo.SelectedIndex=2;Pump350();Pump350();focus=w.UI<StackPanel>("GameFocus");
+        loginCombo.SelectedIndex=2;Pump350();Pump350();focus=w.UI<Grid>("GameFocus");
         Check350.That(w.prefs.loginModes.ContainsKey(p.id)&&w.prefs.loginModes[p.id]=="thirdparty"&&w.InstanceLoginOverride(Library.SettingsFor(sandbox,p.id))=="thirdparty","launch login choice is stored for the current version");
         Check350.That(String.IsNullOrEmpty(w.prefs.authMode)&&!w.prefs.loginModes.ContainsKey(other.id),"launch login choice neither changes the global account mode nor other versions");
         // mods tab on the vanilla version: clear no-loader explanation, no bogus mod controls
         w.prefs.libraryId=other.id;w.manageId=other.id;w.manageProProfile=other.id;w.manageProTab="mods";w.RefreshShelf();
-        focus=w.UI<StackPanel>("GameFocus");string mods=Texts350(focus);
+        focus=w.UI<Grid>("GameFocus");string mods=Texts350(focus);
         Check350.That(mods.Contains("模组、加载器与前置条件均按当前版本核对。")&&mods.Contains("此版本没有可用的模组加载器")&&mods.Contains("当前仅按原版方式启动，无法加载或检查模组。")&&mods.Contains("切换加载器可能影响现有存档与内容，请先备份。"),"vanilla mods tab explains why mods cannot load");
         Check350.That(Button350(focus,"选择加载器")!=null&&Button350(focus,"选择加载器").Style==(Style)w.view.Resources["Gold"],"vanilla mods tab offers an explicit loader selection entry");
         Click350(focus,"选择加载器");string loaderDlg=Dialog350(w);
@@ -241,10 +241,10 @@ sealed partial class MainWindow {
         Check350.That(!w.OverlayVisible&&Library.SettingsFor(sandbox,other.id).loader=="","cancelling loader selection keeps the vanilla version unchanged");
         // export and version data are separate groups with truthful descriptions
         w.prefs.libraryId=p.id;w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="export";w.RefreshShelf();
-        focus=w.UI<StackPanel>("GameFocus");string expText=Texts350(focus);
+        focus=w.UI<Grid>("GameFocus");string expText=Texts350(focus);
         Check350.That(expText.Contains("导出")&&expText.Contains("另存副本只生成独立的新版本；不会上传或同步到其他位置。")&&expText.Contains("另存版本副本")&&expText.Contains("服务器绑定、账号令牌与运行时不随副本复制。")&&Button350(focus,"另存版本副本…")!=null&&Button350(focus,"返回概览")!=null,"export tab is grouped around an independent copy and states what is not copied");
         Check350.That(expText.Contains("副本预览")&&expText.Contains("若版本没有可复制的文件，预览会明确提示为空"),"export tab explains an empty copy preview before choosing a destination");
-        Click350(focus,"版本数据");focus=w.UI<StackPanel>("GameFocus");string data=Texts350(focus);
+        Click350(focus,"版本数据");focus=w.UI<Grid>("GameFocus");string data=Texts350(focus);
         Check350.That(data.Contains("版本数据")&&data.Contains("以下操作只影响当前版本；文件维护前请关闭游戏并保留备份。")&&data.Contains("查看与定位")&&data.Contains("核对与维护")&&data.Contains("归档"),"version data groups location, maintenance and archive actions");
         Check350.That(Button350(focus,"打开版本目录")!=null&&Button350(focus,"存档与备份")!=null&&Button350(focus,"日志与诊断")!=null&&Button350(focus,"配置与设置文件")!=null&&Button350(focus,"内容中心")!=null,"version data location group exposes the expected entries");
         Check350.That(Button350(focus,"核对与修复")!=null&&Button350(focus,"复用本机资源")!=null&&Button350(focus,"正版启动器接力")!=null&&Button350(focus,"离线角色")!=null&&Button350(focus,"归档版本")!=null,"version data maintenance and archive groups expose their entries");
@@ -297,7 +297,7 @@ sealed partial class MainWindow {
         Click350(w.Body,"游戏与启动");string launchSettings=Texts350(w.settingsHost);
         Check350.That(launchSettings.Contains("默认 Java（全局）")&&launchSettings.Contains("默认内存")&&launchSettings.Contains("默认 JVM 与游戏参数")&&launchSettings.Contains("单版本覆盖"),"launch settings separate global defaults from per-version overrides");
         Click350(w.Body,"安装与更新");string updateSettings=Texts350(w.settingsHost);
-        Check350.That(updateSettings.Contains("当前启动器 3.5.1；安装程序 3.5.1。")&&updateSettings.Contains("手动检查更新"),"update settings report launcher and installer 3.5.1");
+        Check350.That(updateSettings.Contains("当前启动器 3.7.0；安装程序 3.7.0。")&&updateSettings.Contains("手动检查更新"),"update settings report launcher and installer 3.7.0");
         Click350(w.Body,"外观与行为");
         // save failure: block the temporary settings file with a directory
         string diskBefore=File.ReadAllText(SettingsFile);string dirty=SettingsFile+".new";
@@ -357,7 +357,7 @@ sealed partial class MainWindow {
         Click350(taskHost,"重试");Pump350();
         Check350.That(retried&&taskHost.Visibility!=Visibility.Visible,"retrying a failed task closes the drawer and invokes the stored retry action");
         w.ShowTasks();Pump350();Capture350(shell,pictures,"350-Tasks-zh-dark");w.UI<Button>("TaskPanelClose").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump350();
-        // ---- Theme x language screenshots of the 3.5.1 surfaces ----
+        // ---- Theme x language screenshots of the 3.7.0 surfaces ----
         w.Dismiss();w.prefs.libraryId=p.id;w.manageId=null;w.serverFocus=null;w.accountTab350="";w.accountNotice350="";w.downloadMode350="online";w.settingsQuery="";Pump350();
         string[] langs={"zh","en"};string[] themes={"dark","light"};string[] pages={"home","accounts","manage","settings","download","downloadlocal","servers"};
         foreach(string lang in langs)foreach(string theme in themes)foreach(string pageName in pages)ShotIf(w,shell,pictures,lang,theme,pageName,"350-"+pageName+"-"+lang+"-"+theme);

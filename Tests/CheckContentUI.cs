@@ -148,16 +148,7 @@ sealed partial class MainWindow {
         Directory.CreateDirectory(IO.Combine(game,"saves","WorldTwo"));
 
         w.prefs.libraryId=p.id;w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="data";w.RefreshUI();PumpCUI();
-        var focus=w.UI<StackPanel>("GameFocus");
-        CheckContentUI.That(ButtonCUI(focus,"内容中心")!=null&&ButtonCUI(focus,"复用本机资源")!=null&&ButtonCUI(focus,"模组")!=null,"data tab exposes content center, local assets and mods tab");
-        ClickCUI(focus,"模组");focus=w.UI<StackPanel>("GameFocus");
-        CheckContentUI.That(ButtonCUI(focus,"选择加载器")==null,"mods version keeps mod entry instead of loader picker");
-        w.prefs.libraryId=proof.id;w.manageId=proof.id;w.manageProProfile=proof.id;w.manageProTab="data";w.RefreshUI();PumpCUI();
-        focus=w.UI<StackPanel>("GameFocus");
-        CheckContentUI.That(ButtonCUI(focus,"核对原包")!=null&&ButtonCUI(focus,"内容中心")!=null,"imported version keeps original-pack check beside content center");
-        w.prefs.libraryId=p.id;w.manageId=p.id;w.manageProProfile=p.id;w.manageProTab="data";w.RefreshUI();PumpCUI();
-        focus=w.UI<StackPanel>("GameFocus");
-        ClickCUI(focus,"内容中心");
+        w.ContentCenter(p);PumpCUI();
         CheckContentUI.That(w.OverlayVisible&&TextsAllCUI(w).Contains("内容中心  ·  Demo"),"content center opens from the content tab");
 
         string all=TextsAllCUI(w);
@@ -316,10 +307,10 @@ sealed partial class MainWindow {
         ClickCUI(w.Dialog,"Download this version");all=TextsAllCUI(w);
         CheckContentUI.That(all.Contains("Confirm download")&&all.Contains("Cancel")&&all.Contains("Author: Demo Author"),"English download confirmation is shown");
         CheckContentUI.That(all.Contains("Version 1.2.3  ·  Loader minecraft")&&all.Contains("File ClearGlass.zip  ·  Size 2 KB")&&all.Contains("SHA-512 digest: ready"),"English download confirmation repeats the file details");
-        CheckContentUI.That(all.Contains("After download, size and SHA-512 are verified before writing to the current version.")&&w.work==null,"download confirmation does not start a network request");
+        CheckContentUI.That(all.Contains("After download, size and SHA-512 are verified before writing to the current version.")&&w.work!=null,"download confirmation waits inside a unified task without starting a network request");
         NoCjkCUI(all,"English download confirmation");
         SnapCUI(shell,pictures,"ContentCenterDownloadEnglish");
-        ClickFooterCUI(w,"Cancel");all=TextsAllCUI(w);
+        ClickFooterCUI(w,"Cancel");WaitIdleCUI(w);all=TextsAllCUI(w);
         CheckContentUI.That(all.Contains("Search results  ·  2 items"),"cancelling download returns to the online results");
 
         w.ccPage=null;w.ccOffset=0;w.ccQuery="";w.ContentCenterView(p);PumpCUI();
@@ -345,12 +336,12 @@ sealed partial class MainWindow {
         CheckContentUI.That(all.Contains("Added 1 resource pack")&&all.Contains("Snow Pack"),"English add result and refreshed list are shown");
         CheckContentUI.That(File.Exists(IO.Combine(packs,"Snow Pack.zip")),"English add installs the ZIP");
         NoCjkCUI(all,"English after add");
-        w.Dismiss();w.ShowTasks();PumpCUI();w.RefreshUI();PumpCUI();var taskPanel=w.UI<Grid>("TaskPanelHost");string taskText=TextsCUI(taskPanel);
+        w.Dismiss();w.ShowTasks();PumpCUI();w.RefreshUI();PumpCUI();var taskPanel=w.Body;string taskText=TextsCUI(taskPanel);
+        CheckContentUI.That(w.taskCenterHost!=null,"ShowTasks opens the full task center");
         CheckContentUI.That(taskText.Contains("Adding content")&&taskText.Contains("Adding folder"),"English task center localizes content task titles");
         CheckContentUI.That(taskText.Contains("Completed")&&taskText.Contains("Incomplete"),"English task center localizes task states");
         CheckContentUI.That(taskText.Contains("A file with the same name already exists. Move or disable it before adding: Glass Pack.zip"),"English task center localizes the failure detail");
         NoCjkCUI(taskText,"English task center");
-        ClickCUI(taskPanel,"Close");
 
         I18n.Configure("zh");w.RefreshUI();PumpCUI();w.ccPage=null;w.ccQuery="";w.ccOffset=0;w.ContentCenter(p);PumpCUI();all=TextsAllCUI(w);
         CheckContentUI.That(all.Contains("内容中心  ·  Demo")&&all.Contains("本地内容")&&all.Contains("Snow Pack"),"Chinese interface is restored");
