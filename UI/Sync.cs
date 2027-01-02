@@ -53,42 +53,66 @@ sealed partial class MainWindow {
             bool station=item==prefs.bundled;
             if(station)full=true;
             StationOffer offer=null;
+            string manifestSource=item.source;
+            bool bundledChannel=station&&String.IsNullOrEmpty(item.address);
             bool defer=false;
             PlanChoice selected=null;
             bool reuse=false;
             var choices=(item.personal??new PersonalChoice[0]).Select(x=>x.Copy()).ToArray();
-            // An empty source or our own cache may probe the status reply. Manual sources are never replaced.
-            if(!station&&!String.IsNullOrEmpty(item.address)&&(item.source==""||ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source))){
+            // Bundled entries follow their saved address. A legacy source or an old channel
+            // must never decide the installed content once an address is present.
+            if(station&&!String.IsNullOrEmpty(item.address)){
+                Progress("读取服务器随服清单",-1);
+                string cacheRoot=Path.Combine(GameRoot,"server-manifests");
+                string cacheId=ServerManifestChannel.EndpointCacheId(item.address);
+                string previous=item.source;
+                string fetched=await Task.Run(()=>ServerManifestChannel.FetchToCache(item.address,cacheRoot,cacheId,ct,previous,manifestTestKey),ct);
+                ct.ThrowIfCancellationRequested();
+                if(String.IsNullOrEmpty(fetched))fetched=await Task.Run(()=>ServerManifestChannel.Cached(cacheRoot,cacheId,manifestTestKey),ct);
+                if(String.IsNullOrEmpty(fetched))throw new InvalidDataException("服务器未提供随服清单，且本机没有可用缓存。请确认服务器正在运行后重试。");
+                item.source=fetched;manifestSource=fetched;bundledChannel=false;item.feedNote=null;
+            }else if(!station&&!String.IsNullOrEmpty(item.address)&&(item.source==""||ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source)||IsLegacyAutomaticSource(item.source))){
                 Progress("读取服务器随服清单",-1);
                 string previous=item.source;
-                item.source=await Task.Run(()=>RefreshServerSource(item.address,GameRoot,item.id,previous,ct,manifestTestKey),ct);
+                string cacheRoot=Path.Combine(GameRoot,"server-manifests");
+                string refreshed=await Task.Run(()=>RefreshServerSource(item.address,GameRoot,item.id,previous,ct,manifestTestKey),ct);
                 ct.ThrowIfCancellationRequested();
+                bool legacy=IsLegacyAutomaticSource(previous);
+                if(legacy&&(String.IsNullOrEmpty(refreshed)||String.Equals(refreshed,previous,StringComparison.OrdinalIgnoreCase)))
+                    refreshed=await Task.Run(()=>ServerManifestChannel.Cached(cacheRoot,item.id,manifestTestKey),ct);
+                if(legacy&&String.IsNullOrEmpty(refreshed))
+                    throw new InvalidDataException("服务器未提供随服清单，且本机没有可用缓存。请确认服务器正在运行后重试。");
+                if(!legacy&&!String.IsNullOrEmpty(refreshed)&&ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,refreshed)&&String.Equals(refreshed,previous,StringComparison.OrdinalIgnoreCase)){
+                    refreshed=await Task.Run(()=>ServerManifestChannel.Cached(cacheRoot,item.id,manifestTestKey),ct);
+                    if(String.IsNullOrEmpty(refreshed))throw new InvalidDataException("随服清单缓存不完整或已损坏，请连接服务器后重试。");
+                }
+                item.source=refreshed;manifestSource=item.source;
             }
-            if(item.source!=""){
+            if(manifestSource!=""){
                 Progress("读取并核对服主清单",-1);
-                if(station){
+                if(bundledChannel){
                     bool check=!handoff&&!play&&!browse;
                     Progress(check?"检查本群更新与签名":"核对本群版本",-1);
                     offer=await Task.Run(()=>check?StationFeed.Fetch(directory,item.source,ct):StationFeed.Current(directory,item.source,ct),ct);
                     if(check)item.feedNote=offer.Note.Split('\n')[0]+"   ·   "+DateTime.Now.ToString("HH:mm");
                 }
-                var published=station?offer.Pack:await Task.Run(()=>ServerManifest.Load(item.source,ct),ct);
+                var published=bundledChannel?offer.Pack:await Task.Run(()=>ServerManifest.Load(manifestSource,ct),ct);
                 ct.ThrowIfCancellationRequested();
                 var own=await Task.Run(()=>new Modrinth(published,ct).Resolve(choices),ct);
                 ct.ThrowIfCancellationRequested();
                 selected=PlanChoice.Open(item,published,own);
-                bool same=!selected.Changed(item)&&(!station||!offer.Changed&&BuiltIn.Existing(item.syncReceipt,item,selected.Pack));
+                bool same=!selected.Changed(item)&&(!bundledChannel||!offer.Changed&&BuiltIn.Existing(item.syncReceipt,item,selected.Pack));
                 reuse=(play||handoff)&&same&&(!play||!station||HasComplete(item))&&await Task.Run(()=>ServerReady(directory,item),ct);
                 if(handoff&&!reuse)throw new InvalidDataException("本服清单、来源或文件有变化。请在服务器页面点「调整或修复整合包」，核对后再接力。");
                 if(!reuse){
                     Progress("选择整合包内容",-1);
-                    if(!await ChoosePlan(item,selected,directory,ct,station?offer.Note:null))throw new OperationCanceledException(ct);
+                    if(!await ChoosePlan(item,selected,directory,ct,bundledChannel?offer.Note:null))throw new OperationCanceledException(ct);
                     defer=station&&selected.DeferMusic;
                 }else if(station&&oneClick)Progress("当前组合已确认，核对缺件",0);
                 pack=selected.Pack;
                 // Reuse only an installed, unchanged selection of this server. Otherwise
                 // ChoosePlan above required the separate, initially unchecked source box.
-                if(pack.OwnerOrigin!=null)ServerManifest.ConfirmOwner(pack,item.id,item.source);
+                if(pack.OwnerOrigin!=null)ServerManifest.ConfirmOwner(pack,item.id,manifestSource);
                 if(pack.Github)pack.GitApproval=item.id+"|"+pack.Digest;
             }else{
                 string version=item.version;
@@ -111,9 +135,10 @@ sealed partial class MainWindow {
             var before=Library.ForServer(directory,item.id,pack.Minecraft,pack.Loader);
             if(!reuse&&before!=null&&Running(before))throw new InvalidOperationException("本版本正在运行，请先退出游戏。");
             bool register=selected!=null&&selected.AddAddress;
-            if(selected!=null&&!String.IsNullOrEmpty(item.source)){
+            if(selected!=null&&!String.IsNullOrEmpty(manifestSource)){
                 Progress("核对随服内容",-1);
-                contentPlan=await PrepareContentSync(item,directory,before,ct);
+                var contentItem=item.Copy();contentItem.source=manifestSource;
+                contentPlan=await PrepareContentSync(contentItem,directory,before,ct);
                 ct.ThrowIfCancellationRequested();
                 if(contentPlan!=null&&contentPlan.Changes.Length>0){
                     if(!await ConfirmContentSync(contentPlan,item.name,ct))throw new OperationCanceledException(ct);
@@ -163,7 +188,7 @@ sealed partial class MainWindow {
                     installed.syncReceipt=BuiltIn.ReceiptFor(installed,pack);
                 }
                 installed.offlineProof=null;
-                bool switching=station&&offer.Changed;
+                bool switching=bundledChannel&&offer.Changed;
                 if(pack.Loader!=""&&!switching){
                     Progress("保存本次已核组合",-1);
                     installed.offlineProof=await Task.Run(()=>Engine.RememberLocation(directory,installed,pack,ct),ct);
@@ -181,10 +206,13 @@ sealed partial class MainWindow {
                 int i=prefs.servers.IndexOf(item);
                 if(item==prefs.standalone)prefs.standalone=installed;else if(i<0)prefs.bundled=installed;else prefs.servers[i]=installed;
                 bool savedPlan=false;
+                string previousLibrary=prefs.libraryId;
                 try{
+                    prefs.libraryId=activeProfile.id;
                     SavePreferences();savedPlan=true;
                     if(switching)offer.Commit();update.Committed=true;
                 }catch{
+                    prefs.libraryId=previousLibrary;
                     if(prefs.standalone==installed)prefs.standalone=item;else if(i<0)prefs.bundled=item;else prefs.servers[i]=item;
                     if(savedPlan)SavePreferences();
                     throw;
@@ -219,13 +247,20 @@ sealed partial class MainWindow {
             else if(returnDetail){serverFocus=item.id;Navigate(3);}
         });
     }
+    // Legacy automatic feeds may be replaced by the server's signed status manifest.
+    // Manually entered HTTPS or local sources must never be overwritten.
+    static bool IsLegacyAutomaticSource(string source){
+        if(String.IsNullOrEmpty(source))return false;
+        try{if(String.Equals(Path.GetFullPath(source),Path.GetFullPath(BuiltIn.Station),StringComparison.OrdinalIgnoreCase))return true;}catch{}
+        return String.Equals(source,StationFeed.Address,StringComparison.OrdinalIgnoreCase);
+    }
     // No manifest, a plain status reply or an unreachable server keeps the previous source.
     // Once received, an invalid or rolled-back manifest throws before anything is replaced.
     internal static string RefreshServerSource(string endpoint,string gameRoot,string id,string source,CancellationToken ct){
         return RefreshServerSource(endpoint,gameRoot,id,source,ct,null);
     }
     internal static string RefreshServerSource(string endpoint,string gameRoot,string id,string source,CancellationToken ct,string publicKey){
-        bool auto=String.IsNullOrEmpty(source)||ServerManifestChannel.IsAutoCachedSource(gameRoot,id,source);
+        bool auto=String.IsNullOrEmpty(source)||ServerManifestChannel.IsAutoCachedSource(gameRoot,id,source)||IsLegacyAutomaticSource(source);
         if(!auto||String.IsNullOrEmpty(endpoint))return source;
         string cached=String.IsNullOrEmpty(publicKey)?ServerManifestChannel.FetchToCache(endpoint,Path.Combine(gameRoot,"server-manifests"),id,ct,source):ServerManifestChannel.FetchToCache(endpoint,Path.Combine(gameRoot,"server-manifests"),id,ct,source,publicKey);
         return cached??source;

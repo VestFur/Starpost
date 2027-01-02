@@ -23,7 +23,8 @@ string kind=item==prefs.bundled?I18n.T("本群"):ServerManifestChannel.IsAutoCac
     void ServerDetails(ServerEntry item){
         bool bundled=item==prefs.bundled;string sub=item.address==""?I18n.T("未填写服务器地址"):item.address+(String.IsNullOrEmpty(item.status)?"":"  ·  "+item.status);
         string why,caption;var step=ServerNext(item,out why,out caption);
-        string goLabel=item.source==""?(bundled||String.IsNullOrEmpty(item.address)?I18n.T("同步原版"):I18n.T("读取随服清单并同步")):item.installed==null?I18n.T("选择内容并同步"):I18n.T("预览更新与调整");
+        bool bundledAddress=bundled&&!String.IsNullOrEmpty(item.address);
+        string goLabel=bundledAddress?(item.installed==null?I18n.T("读取随服清单并同步"):I18n.T("预览更新与调整")):item.source==""?(bundled||String.IsNullOrEmpty(item.address)?I18n.T("同步原版"):I18n.T("读取随服清单并同步")):item.installed==null?I18n.T("选择内容并同步"):I18n.T("预览更新与调整");
         bool special=step==NextStep.Enter||step==NextStep.Address;
         var go=TagAs(DsButton(goLabel,()=>SyncServer(false,false,false,true),special?"secondary":"primary"),"server.sync");
         if(I18n.IsEnglish&&!special){
@@ -77,9 +78,25 @@ string kind=item==prefs.bundled?I18n.T("本群"):ServerManifestChannel.IsAutoCac
             Body.Children.Add(Card350(infoCard,new Thickness(17,13,17,13),true));
         }
         string title=item.localRelease;string date="";string secondary="";string releaseNotes=null;string summary=item.announcement;
-        if(bundled){try{var offer=StationFeed.Current(GameRoot,BuiltIn.Station,System.Threading.CancellationToken.None);var pack=offer.Pack;title=I18n.T("多人生存")+"  ·  "+pack.Minecraft;secondary=pack.Release;if(offer.Published==0)summary=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);else{summary=I18n.T("必备内容")+"   ·   "+String.Join(I18n.IsEnglish?", ":"、",pack.Items.Where(m=>m.Required).Take(4).Select(m=>m.Name));var changes=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);date=DateTimeOffset.FromUnixTimeSeconds(offer.Published).LocalDateTime.ToString("yyyy.MM.dd");if(!changes.EndsWith("本次签发未改变模组版本。",StringComparison.Ordinal))releaseNotes=changes;}}catch{summary=I18n.T("本机清单待核对，请重新检查。");}}
+        if(bundled){
+            if(bundledAddress){
+                title=I18n.T("多人生存");secondary="";
+                bool found=false;
+                try{
+                    string cached=ServerManifestChannel.Cached(Path.Combine(GameRoot,"server-manifests"),ServerManifestChannel.EndpointCacheId(item.address),manifestTestKey);
+                    if(!String.IsNullOrEmpty(cached)){
+                        var pack=ServerManifest.Load(cached,System.Threading.CancellationToken.None);
+                        title=I18n.T("多人生存")+"  ·  "+pack.Minecraft;secondary=pack.Release;
+                        string localSummary=I18n.T("随服清单")+"   ·   "+pack.Items.Length+" "+I18n.T("项");
+                        summary=String.IsNullOrEmpty(item.announcement)?localSummary:item.announcement;
+                        found=true;
+                    }
+                }catch{summary=I18n.T("本机清单待核对，请重新检查。");found=true;}
+                if(!found){title=I18n.T("多人生存");secondary="";summary=I18n.T("随服清单：只填写地址即可读取。确认内容前不会下载或改动版本。");item.feedNote=null;}
+            }else{try{var offer=StationFeed.Current(GameRoot,BuiltIn.Station,System.Threading.CancellationToken.None);var pack=offer.Pack;title=I18n.T("多人生存")+"  ·  "+pack.Minecraft;secondary=pack.Release;if(offer.Published==0)summary=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);else{summary=I18n.T("必备内容")+"   ·   "+String.Join(I18n.IsEnglish?", ":"、",pack.Items.Where(m=>m.Required).Take(4).Select(m=>m.Name));var changes=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);date=DateTimeOffset.FromUnixTimeSeconds(offer.Published).LocalDateTime.ToString("yyyy.MM.dd");if(!changes.EndsWith("本次签发未改变模组版本。",StringComparison.Ordinal))releaseNotes=changes;}}catch{summary=I18n.T("本机清单待核对，请重新检查。");}}
+        }
         var info=new StackPanel();info.Children.Add(HomeText(bundled?I18n.T("服务器特色"):I18n.T("本机同步记录"),15,Palette.Text(),true));
-        if(item.source!=""){string headNote=bundled?(title??"")+"   ·   "+(secondary??""):(item.localRelease??"");if(headNote.Trim().Length>0)info.Children.Add(HomeText(headNote,12,Palette.Subtle(),false,true));foreach(var line in (summary??I18n.T("同步时可预览版本变化。")).Split(new char[]{'\n'},StringSplitOptions.RemoveEmptyEntries)){var t=HomeText(line,13,Palette.Text(),false,true);t.Margin=new Thickness(0,5,0,0);info.Children.Add(t);}if(!String.IsNullOrWhiteSpace(releaseNotes)){var rn=HomeText(I18n.T("清单更新")+" · "+date+"\n"+releaseNotes,13,Palette.Muted(),false,true);rn.Margin=new Thickness(0,7,0,0);info.Children.Add(rn);}bool autoSource=!bundled&&ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source);var state=HomeText(item.feedNote??(bundled?I18n.T("同步时检查更新"):autoSource?I18n.T("随服清单 · 同步时重新读取"):item.source.StartsWith("https://",StringComparison.OrdinalIgnoreCase)?I18n.T("同步时检查服主清单"):I18n.T("使用本地清单")),12,Palette.Subtle(),false,true);state.Margin=new Thickness(0,6,0,0);info.Children.Add(state);Body.Children.Add(Card350(info,new Thickness(17,13,17,13)));}
+        if(item.source!=""){string headNote=bundled?(title??"")+(String.IsNullOrEmpty(secondary)?"":"   ·   "+secondary):(item.localRelease??"");if(headNote.Trim().Length>0)info.Children.Add(HomeText(headNote,12,Palette.Subtle(),false,true));foreach(var line in (summary??I18n.T("同步时可预览版本变化。")).Split(new char[]{'\n'},StringSplitOptions.RemoveEmptyEntries)){var t=HomeText(line,13,Palette.Text(),false,true);t.Margin=new Thickness(0,5,0,0);info.Children.Add(t);}if(!String.IsNullOrWhiteSpace(releaseNotes)){var rn=HomeText(I18n.T("清单更新")+" · "+date+"\n"+releaseNotes,13,Palette.Muted(),false,true);rn.Margin=new Thickness(0,7,0,0);info.Children.Add(rn);}bool autoSource=!bundled&&ServerManifestChannel.IsAutoCachedSource(GameRoot,item.id,item.source);var state=HomeText(item.feedNote??(bundled?(String.IsNullOrEmpty(item.address)?I18n.T("同步时检查更新"):I18n.T("随服清单 · 同步时重新读取")):autoSource?I18n.T("随服清单 · 同步时重新读取"):item.source.StartsWith("https://",StringComparison.OrdinalIgnoreCase)?I18n.T("同步时检查服主清单"):I18n.T("使用本地清单")),12,Palette.Subtle(),false,true);state.Margin=new Thickness(0,6,0,0);info.Children.Add(state);Body.Children.Add(Card350(info,new Thickness(17,13,17,13)));}
         if(!bundled&&!String.IsNullOrEmpty(item.address)&&String.IsNullOrEmpty(item.source))Body.Children.Add(Card350(HomeText(I18n.T("随服清单：同步时读取。服务器未提供清单时按原版同步。"),12,Palette.Muted(),false,true),new Thickness(15,11,15,11),true));
         if(!String.IsNullOrEmpty(report)){var rep=Card350(HomeText(report,13,Palette.Warn(),false,true),new Thickness(15,11,15,11),true);Body.Children.Add(rep);}
     }

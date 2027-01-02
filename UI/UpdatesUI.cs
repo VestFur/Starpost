@@ -106,7 +106,7 @@ sealed partial class MainWindow {
 
     static string LauncherVersion() {
         Version v = typeof(MainWindow).Assembly.GetName().Version;
-        if (v == null) return "3.6.0";
+        if (v == null) return "3.6.1";
         return v.Major + "." + v.Minor + "." + (v.Build < 0 ? 0 : v.Build);
     }
 

@@ -239,7 +239,7 @@ static partial class Library {
         Need(url.Scheme=="https"&&url.Host=="cdn.modrinth.com"&&url.IsDefaultPort&&url.UserInfo==""&&url.Query==""&&
             url.Fragment==""&&row.Size>0&&row.Size<=536870912&&ServerManifest.FileOk(row.File),"模组下载地址或大小无效。");
         var req=(HttpWebRequest)WebRequest.Create(url);req.AllowAutoRedirect=false;req.Timeout=30000;req.ReadWriteTimeout=30000;
-        req.UserAgent="Starpost/3.6.0";
+        req.UserAgent="Starpost/3.6.1";
         using(ct.Register(req.Abort))using(var response=(HttpWebResponse)req.GetResponse()){
             Need(response.StatusCode==HttpStatusCode.OK&&(response.ContentLength<0||response.ContentLength==row.Size),"模组大小与本次预览不一致。");
             using(var input=response.GetResponseStream())using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write)){

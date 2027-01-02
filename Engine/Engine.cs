@@ -87,7 +87,7 @@ public static partial class Engine {
         for(int hop=0;hop<4;hop++) {
             ct.ThrowIfCancellationRequested();
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="Starpost/3.6.0";req.Timeout=source.StartsWith(Mirror)||(CustomMirror.Length>0&&source.StartsWith(CustomMirror))?Math.Min(DownloadTimeoutMs,20000):DownloadTimeoutMs;req.ReadWriteTimeout=req.Timeout;
+            req.UserAgent="Starpost/3.6.1";req.Timeout=source.StartsWith(Mirror)||(CustomMirror.Length>0&&source.StartsWith(CustomMirror))?Math.Min(DownloadTimeoutMs,20000):DownloadTimeoutMs;req.ReadWriteTimeout=req.Timeout;
             req.AllowAutoRedirect=false;req.ServicePoint.ConnectionLimit=Math.Max(14,DownloadThreads+4);
             if(owner){req.UseDefaultCredentials=false;req.CookieContainer=null;req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);}
             if(offset>0)req.AddRange(offset);
@@ -848,7 +848,7 @@ public static partial class Engine {
             "-Djna.tmpdir="+(p.FlatNatives?p.Native:Child(p.Native,"jna")),
             "-Dorg.lwjgl.system.SharedLibraryExtractPath="+(p.FlatNatives?p.Native:Child(p.Native,"lwjgl")),
             "-Dio.netty.native.workdir="+(p.FlatNatives?p.Native:Child(p.Native,"netty")),
-            "-Dminecraft.launcher.brand=Starpost","-Dminecraft.launcher.version=3.6.0",
+            "-Dminecraft.launcher.brand=Starpost","-Dminecraft.launcher.version=3.6.1",
             "-Dlog4j.configurationFile="+new Uri(p.Log).AbsoluteUri};
         if(p.LegacyUnsafe)a.Add("--sun-misc-unsafe-memory-access=allow");
         else if(p.Major==25)a.AddRange(new[]{"-XX:StackShadowPages=32","--add-exports","java.base/jdk.internal.misc=ALL-UNNAMED"});

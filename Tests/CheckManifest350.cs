@@ -87,6 +87,84 @@ sealed partial class MainWindow {
         }
         w.manifestTestKey=null;
     }
+    static bool M350Rejects(Action run,string fragment){
+        try{run();}catch(InvalidDataException e){return fragment==null||(e.Message??"").Contains(fragment);}
+        return false;
+    }
+    static void TestBundledManifest350(MainWindow w,string work,byte[] fixture){
+        I18n.Configure("zh");w.preview=false;
+        string pub;
+        using(var key=CheckManifest350.NewKey(out pub)){
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            string env=CheckManifest350.Envelope(key,2,42,now-5,now+86400,fixture);
+            string addr,source;
+            using(var marked=new MockManifest350(env,false)){
+                addr="127.0.0.1:"+marked.Port;
+                var bundled=w.prefs.bundled;
+                w.prefs.servers=new List<ServerEntry>();w.prefs.selected=null;w.prefs.standard=false;w.prefs.solo=false;
+                bundled.name="群星驿站 · 本群";bundled.address=addr;bundled.source=BuiltIn.Station;bundled.version="";bundled.autoName=false;
+                bundled.installed=null;bundled.loader="";bundled.count=0;bundled.digest=null;bundled.localRelease=null;
+                bundled.knownMods=new string[0];bundled.selectedMods=new string[0];bundled.installedMods=new Dictionary<string,string>();bundled.personal=new PersonalChoice[0];
+                bundled.offlineProof=null;bundled.syncReceipt=null;bundled.remoteCheckedAt=null;bundled.remoteDescription=null;bundled.remoteVersion=null;
+                bundled.remoteOnline=0;bundled.remoteMax=0;bundled.remoteLatency=0;bundled.remoteManifestCount=0;bundled.remoteManifestVersion=null;bundled.remoteManifestLoader=null;
+                bundled.feedNote=null;bundled.announcement=null;bundled.status=null;
+                w.prefs.stationAddress=addr;w.SavePreferences();w.Navigate(3);PumpM350();
+                string page=PageM350(w);
+                CheckManifest350.That(page.Contains("随服清单：只填写地址即可读取。")&&page.Contains("读取随服清单并同步"),"bundled address with legacy source explains address-based manifest and offers read-and-sync");
+                w.manifestTestKey=pub;
+                w.SyncServer(false,false,false,true);
+                bool plan=WaitUntilM350(delegate{return w.UI<Grid>("PlanOverlay").Visibility==Visibility.Visible;},12000);
+                string header=plan?TextsM350(w.UI<StackPanel>("PlanHeader")):"",body=plan?TextsM350(w.UI<StackPanel>("PlanBody")):"";
+                string cacheId=ServerManifestChannel.EndpointCacheId(addr);
+                string expectedSource=IO.Combine(IO.Combine(IO.Combine(w.GameRoot,"server-manifests"),cacheId),"station-000000000042.json");
+                source=bundled.source;
+                CheckManifest350.That(plan&&header.Contains("68")&&header.Contains("26.4.1")&&body.Contains("Fabric API")&&String.Equals(source,expectedSource,StringComparison.OrdinalIgnoreCase)&&File.Exists(expectedSource)&&File.ReadAllText(IO.Combine(IO.GetDirectoryName(expectedSource),"seq.last")).Trim()=="42","legacy bundled source syncs the address-bound signed 68-item manifest and caches it by endpoint");
+                ClickM350(ButtonM350(w.UI<StackPanel>("PlanHeader"),"取消"));
+                bool closed=WaitUntilM350(delegate{return w.work==null&&w.UI<Grid>("PlanOverlay").Visibility!=Visibility.Visible;},9000);
+                CheckManifest350.That(closed&&bundled.installed==null,"canceling the bundled manifest plan leaves installed content untouched");
+                w.prefs.stationAddress=addr;w.NormalizeServers();
+                CheckManifest350.That(String.Equals(bundled.source,source,StringComparison.OrdinalIgnoreCase)&&bundled.address==addr,"normalization preserves the address-bound cached manifest source");
+                w.prefs.servers=new List<ServerEntry>();w.prefs.selected=null;w.prefs.standard=false;w.prefs.solo=false;
+                bundled.source=BuiltIn.Station;bundled.remoteCheckedAt=null;bundled.remoteManifestCount=0;w.prefs.stationAddress=addr;w.SavePreferences();w.Navigate(3);PumpM350();
+                w.DiscoverServer350(bundled,pub);
+                bool discovered=WaitUntilM350(delegate{return w.UI<Grid>("PlanOverlay").Visibility==Visibility.Visible;},12000);
+                string discHeader=discovered?TextsM350(w.UI<StackPanel>("PlanHeader")):"";
+                CheckManifest350.That(discovered&&discHeader.Contains("68")&&bundled.remoteManifestCount==68&&String.Equals(bundled.source,source,StringComparison.OrdinalIgnoreCase),"bundled discovery reads the address manifest, stores it by endpoint and opens the 68-item plan");
+                if(discovered){ClickM350(ButtonM350(w.UI<StackPanel>("PlanHeader"),"取消"));WaitUntilM350(delegate{return w.work==null&&w.UI<Grid>("PlanOverlay").Visibility!=Visibility.Visible;},9000);}
+            }
+            var b=w.prefs.bundled;
+            b.source=BuiltIn.Station;b.remoteManifestCount=0;b.installed=null;w.prefs.stationAddress=addr;w.SavePreferences();
+            w.SyncServer(false,false,false,true);
+            bool offline=WaitUntilM350(delegate{return w.UI<Grid>("PlanOverlay").Visibility==Visibility.Visible;},12000);
+            string offlineHeader=offline?TextsM350(w.UI<StackPanel>("PlanHeader")):"";
+            CheckManifest350.That(offline&&offlineHeader.Contains("68")&&File.Exists(b.source)&&File.Exists(Path.Combine(Path.GetDirectoryName(b.source),"seq.last")),"unreachable bundled server falls back to its verified address cache instead of the legacy 27-item channel");
+            if(offline){ClickM350(ButtonM350(w.UI<StackPanel>("PlanHeader"),"取消"));WaitUntilM350(delegate{return w.work==null&&w.UI<Grid>("PlanOverlay").Visibility!=Visibility.Visible;},9000);}
+            using(var plain=new MockManifest350(null,false)){
+                string emptyAddr="127.0.0.1:"+plain.Port;
+                b.address=emptyAddr;w.prefs.stationAddress=emptyAddr;b.source=BuiltIn.Station;b.installed=null;b.remoteCheckedAt=null;b.syncReceipt=null;b.offlineProof=null;b.remoteManifestCount=0;
+                w.SavePreferences();w.Navigate(3);PumpM350();
+                w.SyncServer(false,false,false,true);
+                bool failed=WaitUntilM350(delegate{return w.work==null&&DialogText350(w).Contains("服务器未提供随服清单，且本机没有可用缓存");},10000);
+                CheckManifest350.That(failed&&!File.Exists(IO.Combine(w.GameRoot,"server-manifests",ServerManifestChannel.EndpointCacheId(emptyAddr),"seq.last")),"bundled plain server without cache reports an explicit error instead of silently using old bundled 27 items");
+                w.Dismiss();
+            }
+            string id=ServerManifestChannel.EndpointCacheId(addr);
+            CheckManifest350.That(id==ServerManifestChannel.EndpointCacheId("  "+addr.ToUpperInvariant()+" ")&&id!=ServerManifestChannel.EndpointCacheId(addr+"x"),"endpoint cache ids are stable and address-specific");
+            string root=IO.Combine(w.GameRoot,"server-manifests");
+            CheckManifest350.That(String.Equals(ServerManifestChannel.Cached(root,id,pub),source,StringComparison.OrdinalIgnoreCase),"Cached reloads the verified station for an endpoint id");
+            CheckManifest350.That(M350Rejects(delegate{ServerManifestChannel.Cached(root,id,ServerManifestChannel.PublicKey);},"签名"),"Cached rejects a manifest whose signature does not match the requested key");
+            string badRoot=IO.Combine(work,"bad-cached-root");
+            string partial=IO.Combine(badRoot,id);Directory.CreateDirectory(partial);
+            File.WriteAllText(IO.Combine(partial,"seq.last"),"42");File.Copy(IO.Combine(IO.GetDirectoryName(source),"envelope-000000000042.json"),IO.Combine(partial,"envelope-000000000042.json"));
+            CheckManifest350.That(M350Rejects(delegate{ServerManifestChannel.Cached(badRoot,id,pub);},"不完整"),"Cached rejects an incomplete cache");
+            string bad=IO.Combine(work,"bad-cached-tamper",id);Directory.CreateDirectory(bad);
+            File.WriteAllText(IO.Combine(bad,"seq.last"),"42");
+            File.Copy(source,IO.Combine(bad,IO.GetFileName(source)));
+            File.WriteAllText(IO.Combine(bad,IO.GetFileName(source)),"{}");
+            CheckManifest350.That(M350Rejects(delegate{ServerManifestChannel.Cached(IO.Combine(work,"bad-cached-tamper"),id,pub);},null),"Cached rejects a tampered station file");
+            w.manifestTestKey=null;
+        }
+    }
     public static void TestManifest350(string work,string shellFile,byte[] fixture){
         string sandbox=IO.Combine(work,"ui");Directory.CreateDirectory(sandbox);
         Grid shell;using(var f=File.OpenRead(shellFile))shell=(Grid)XamlReader.Load(f);
@@ -120,6 +198,7 @@ sealed partial class MainWindow {
         CheckManifest350.That(text.Contains("This group  ·  26.4.1")&&!text.Contains("本群"),"bundled server label follows the selected language");
         w.prefs.language="zh";w.ApplyPreferences();
         TestDiscovery350(w,sandbox,work,fixture);
+        TestBundledManifest350(w,work,fixture);
         w.pingStop.Cancel();
     }
 }
@@ -372,7 +451,7 @@ static class CheckManifest350 {
             MainWindow.TestManifest350(work,args[2],fixture);
             Run(work,fixture,args[3]);
             Console.WriteLine("Total "+n);return 0;
-        }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+        }catch(Exception ex){try{File.WriteAllText(IO.Combine(args[0],"test-error.txt"),ex.ToString(),new UTF8Encoding(false));}catch{}Console.Error.WriteLine(ex);return 1;}
     }
 }
 }

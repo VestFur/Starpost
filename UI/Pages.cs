@@ -163,9 +163,19 @@ sealed partial class MainWindow {
             string value=box.Text.Trim();
             if(!AddressOk(value)){warning.Text="请输入有效的域名或 IP 地址和端口。";return;}
             string previous=station?prefs.stationAddress:prefs.address;
-            if(station){prefs.stationAddress=value;prefs.bundled.address=value;}else prefs.address=value;
+            ServerEntry oldBundled=station?prefs.bundled.Copy():null;
+            if(station){
+                prefs.stationAddress=value;prefs.bundled.address=value;
+                if(previous!=value){
+                    prefs.bundled.source=BuiltIn.Station;prefs.bundled.offlineProof=null;prefs.bundled.syncReceipt=null;
+                    prefs.bundled.remoteCheckedAt=null;prefs.bundled.remoteDescription=null;prefs.bundled.remoteVersion=null;
+                    prefs.bundled.remoteOnline=0;prefs.bundled.remoteMax=0;prefs.bundled.remoteLatency=0;
+                    prefs.bundled.remoteManifestCount=0;prefs.bundled.remoteManifestVersion=null;prefs.bundled.remoteManifestLoader=null;
+                    prefs.bundled.feedNote=null;prefs.bundled.announcement=null;
+                }
+            }else prefs.address=value;
             try{SavePreferences();Dismiss();RefreshUI();}
-            catch{if(station){prefs.stationAddress=previous;prefs.bundled.address=previous;}else prefs.address=previous;warning.Text="未保存，请检查本机数据目录的写入权限。";}
+            catch{if(station){prefs.stationAddress=previous;prefs.bundled=oldBundled;}else prefs.address=previous;warning.Text="未保存，请检查本机数据目录的写入权限。";}
         },true));
         box.Focus();box.SelectAll();
     }

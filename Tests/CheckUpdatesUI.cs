@@ -206,13 +206,13 @@ sealed partial class MainWindow {
                 Thread.Sleep(120); PumpUpd();
                 CheckUpdatesUI.That(!w.updateChecking && !w.OverlayVisible && CountUpdateDirs() == beforeOff, "startup check skipped when preference is off");
                 w.prefs.checkUpdates = true;
-                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.0", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "已是当前版本。", "2027-01-01T00:00:00Z")));
+                routes.Manifest = Encoding.UTF8.GetBytes(CheckUpdatesUI.MakeManifest(rsa, CheckUpdatesUI.BuildPayload("3.6.1", "stable", baseUrl + "/package.exe", packageSha, signerSha, package.Length, "已是当前版本。", "2027-01-01T00:00:00Z")));
                 w.StartupUpdateCheck();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return !w.updateChecking && w.updateAutoStage == "latest"; }, 5000), "startup check with no newer version completes silently");
                 CheckUpdatesUI.That(!w.OverlayVisible && CountUpdateDirs() == beforeOff && !AppUpdates.IsDownloading, "startup no-update neither downloads nor opens a dialog");
-                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("当前已是最新版本 3.6.0"), "startup status confirms current version");
+                CheckUpdatesUI.That(w.UpdateAutoStatusText().Contains("当前已是最新版本 3.6.1"), "startup status confirms current version");
                 w.CheckForUpdates();
-                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("当前已是最新版本 3.6.0"); }, 5000), "manual check with no newer version gives explicit feedback");
+                CheckUpdatesUI.That(PumpUpdUntil(delegate { return w.OverlayVisible && DialogUpd(w).Contains("当前已是最新版本 3.6.1"); }, 5000), "manual check with no newer version gives explicit feedback");
                 ClickDialogUpd(w, "关闭");
 
                 // 6) Startup automatically downloads and verifies a newer release, then asks before installation.
@@ -232,7 +232,7 @@ sealed partial class MainWindow {
                 server.Handler = delegate(NetworkStream s, string path) { if (path == "/hang.json") { Thread.Sleep(2000); return; } routes.Handle(s, path); };
                 w.StartupUpdateCheck();
                 CheckUpdatesUI.That(PumpUpdUntil(delegate { return !w.updateChecking && w.updateAutoStage == "failed"; }, 6000), "startup timeout records failure");
-                CheckUpdatesUI.That(!w.OverlayVisible && CountUpdateDirs() == beforeHang && w.UpdateAutoStatusText().Contains("检查更新超时") && w.UpdateAutoStatusText().Contains("当前版本 3.6.0 可继续使用"), "startup timeout keeps current version and explains the failure in settings");
+                CheckUpdatesUI.That(!w.OverlayVisible && CountUpdateDirs() == beforeHang && w.UpdateAutoStatusText().Contains("检查更新超时") && w.UpdateAutoStatusText().Contains("当前版本 3.6.1 可继续使用"), "startup timeout keeps current version and explains the failure in settings");
                 w.SetUpdateAutoStage("idle", "", "");
                 AppUpdates.SettingManifestTimeoutMs = savedTimeout;
                 AppUpdates.SettingManifestUrl = baseUrl + "/manifest.json";

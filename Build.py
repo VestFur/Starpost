@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess, hashlib, os, json, shutil, tempfile, zipfile, sys, argparse, uuid
 ROOT=Path(__file__).resolve().parent
 BASE=ROOT/'portable'
-ARCHIVE=ROOT/'Starpost-3.6.0-win-x64.zip'
+ARCHIVE=ROOT/'Starpost-3.6.1-win-x64.zip'
 CSC=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 DLL='System.Xaml PresentationCore WindowsBase PresentationFramework System.Web.Extensions System.Security System.Net.Http System.Management System.Windows.Forms System.IO.Compression System.IO.Compression.FileSystem System.Drawing Microsoft.CSharp'.split()
 SOURCES=('Community/Portal.cs Community/Roles.cs UI/Community.cs UI/GameAccounts.cs UI/Actions.cs UI/ServerPing.cs UI/Servers.cs UI/Footprints.cs UI/TravelBook.cs UI/Window.cs UI/Pages.cs UI/Sync.cs UI/Selection.cs UI/ModList.cs '
@@ -54,7 +54,7 @@ def package_unsigned(public_id):
                     entries=['modrinth.index.json']
                     if name=='client/Starpost.mrpack':entries.append('overrides/Starpost/README.txt')
                     need(sorted(z.namelist())==sorted(entries),'Unexpected payload in '+name)
-        config=dict(minecraft='26.4.1',version='3.6.0',instance='Starpost-Local-330',clientVersion='3.6.0',
+        config=dict(minecraft='26.4.1',version='3.6.1',instance='Starpost-Local-330',clientVersion='3.6.1',
                     clientSha256=pins[CLIENT[0]],address='',clientId=public_id)
         (tmp/'release.json').write_text(json.dumps(config,indent=2),'utf8')
         shutil.copyfile(ROOT/'先读.txt',tmp/'先读.txt')

@@ -20,7 +20,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 [assembly:AssemblyTitle("Starpost 群星驿站")]
 [assembly:AssemblyProduct("Starpost")]
-[assembly:AssemblyVersion("3.6.0.0")]
+[assembly:AssemblyVersion("3.6.1.0")]
 
 namespace Starpost {
     sealed class Distribution {
@@ -250,7 +250,7 @@ namespace Starpost {
             using(var src=Resource("Shell.xaml"))view=(Grid)XamlReader.Load(src);
             Content=view;
             BuiltIn.Prepare();
-            distribution=new Distribution{minecraft=Pin,clientId=AppRegistration.Id,version="3.6.0",address=""};
+            distribution=new Distribution{minecraft=Pin,clientId=AppRegistration.Id,version="3.6.1",address=""};
             prefs=(preview?null:Read<Preferences>(SettingsFile))??new Preferences{follow=true,standard=true};
             if(!preview&&!File.Exists(SettingsFile)){string bc=InstallerDefaults.BootstrapChannel();if(bc!=null)prefs.channel=bc;int bt=InstallerDefaults.BootstrapThreads();if(bt>0)prefs.downloadThreads=bt;}
             NormalizePreferences();

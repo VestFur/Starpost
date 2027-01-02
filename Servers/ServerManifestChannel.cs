@@ -152,6 +152,33 @@ internal static class ServerManifestChannel {
     static bool ValidId(string id){
         return !String.IsNullOrEmpty(id)&&id!="."&&id!=".."&&id.IndexOfAny(Path.GetInvalidFileNameChars())<0;
     }
+    // Status caches are keyed by address because the bundled entry keeps its fixed id
+    // while its address may change. Normalise the address so equivalent inputs share a cache.
+    internal static string EndpointCacheId(string endpoint){
+        string value=(endpoint??"").Trim().ToLowerInvariant();
+        byte[] digest;using(var sha=SHA256.Create())digest=sha.ComputeHash(Utf.GetBytes("starpost-manifest:"+value));
+        return "b"+Hex(digest).Substring(0,24);
+    }
+    // Return the last verified station for offline or manifest-less status replies.
+    // Missing cache returns null; a damaged cache is never silently replaced by old content.
+    internal static string Cached(string cacheRoot,string id,string publicKey){
+        if(String.IsNullOrEmpty(cacheRoot)||!ValidId(id))return null;
+        string dir=Path.Combine(cacheRoot,id),seqFile=Path.Combine(dir,"seq.last");
+        if(!File.Exists(seqFile))return null;
+        long seq;string json,saved;
+        try{
+            string raw=File.ReadAllText(seqFile,Utf).Trim();
+            if(!long.TryParse(raw,NumberStyles.None,Inv,out seq)||seq<=0||seq>999999999999L)
+                throw new InvalidDataException();
+            string tag=seq.ToString("D12",Inv);
+            string payload=Path.Combine(dir,"station-"+tag+".json"),envelope=Path.Combine(dir,"envelope-"+tag+".json");
+            if(!File.Exists(payload)||!File.Exists(envelope))throw new InvalidDataException();
+            json=File.ReadAllText(envelope,Utf);saved=File.ReadAllText(payload,Utf);
+        }catch{throw new InvalidDataException("随服清单缓存不完整或已损坏，请连接服务器后重试。");}
+        var verified=Verify(json,"cached-manifest",seq,true,String.IsNullOrEmpty(publicKey)?PublicKey:publicKey);
+        Need(verified.Seq==seq&&String.Equals(verified.Payload,saved,StringComparison.Ordinal),"随服清单缓存与签名内容不符。");
+        return Path.Combine(dir,"station-"+seq.ToString("D12",Inv)+".json");
+    }
     internal static bool IsAutoCachedSource(string gameRoot,string id,string source){
         if(String.IsNullOrEmpty(source)||!ValidId(id)||String.IsNullOrEmpty(gameRoot)||source.IndexOf("://",StringComparison.Ordinal)>=0)return false;
         try{

@@ -80,12 +80,15 @@ sealed partial class MainWindow {
             prefs.bundled=new ServerEntry{id=Guid.NewGuid().ToString("N")};
         prefs.optimized=false;
         if(String.IsNullOrWhiteSpace(prefs.bundled.name)||prefs.bundled.name.Length>36)prefs.bundled.name="群星驿站 · 本群";
-        prefs.bundled.source=BuiltIn.Station;
         if(prefs.standalone==null||!Regex.IsMatch(prefs.standalone.id??"",@"\A[a-f0-9]{32}\z")||seen.Contains(prefs.standalone.id)||prefs.standalone.id==prefs.bundled.id)
             prefs.standalone=new ServerEntry{id=Guid.NewGuid().ToString("N")};
         prefs.standalone.name="旧优化示例";prefs.standalone.address="";prefs.standalone.version="";
         prefs.standalone.source=BuiltIn.Legacy;
         prefs.bundled.version="";prefs.bundled.address=AddressOk(prefs.stationAddress)?prefs.stationAddress??"":"";
+        string bundledSource=prefs.bundled.source;
+        bool bundledCached=!String.IsNullOrEmpty(prefs.bundled.address)&&ServerManifestChannel.IsAutoCachedSource(GameRoot,ServerManifestChannel.EndpointCacheId(prefs.bundled.address),bundledSource);
+        if(!bundledCached&&!IsLegacyAutomaticSource(bundledSource))prefs.bundled.source=BuiltIn.Station;
+        if(!String.IsNullOrEmpty(prefs.bundled.address))prefs.bundled.feedNote=null;
 
         if(prefs.channel!="official"&&prefs.channel!="bmclapi")prefs.channel="auto";
     }
@@ -166,7 +169,7 @@ sealed partial class MainWindow {
         });
         DockPanel.SetDock(browse,Dock.Right);Add(files,browse);
         browse.Visibility=bundled?Visibility.Collapsed:Visibility.Visible;
-        var hint=Copy(bundled?"本群更新使用固定签名渠道。":old==null?"名称可留空。保存后自动读取服务器信息；有随服清单时会显示全部项目供确认。":"更换地址或清单来源会重新核对，个人文件保留。",13,"#C1D0E9");
+        var hint=Copy(bundled?"只填写服务器地址即可读取随服清单；确认内容前不会下载或改动版本。":old==null?"名称可留空。保存后自动读取服务器信息；有随服清单时会显示全部项目供确认。":"更换地址或清单来源会重新核对，个人文件保留。",13,"#C1D0E9");
         hint.VerticalAlignment=VerticalAlignment.Center;Add(files,hint);Add(Dialog,files);
         var buttons=new List<Button>();
         if(old!=null&&!bundled)buttons.Add(ActionButton("移除",()=>RemoveServer(old)));
@@ -185,10 +188,20 @@ sealed partial class MainWindow {
             item.iconPng=icon;
             if(bundled){
                 var change=old.Copy();change.name=item.name;change.iconPng=icon;change.address=host;
-                if(old.address!=host){change.offlineProof=null;change.status=null;change.syncReceipt=null;}
-                string before=prefs.stationAddress;prefs.stationAddress=host;prefs.bundled=change;
-                try{SavePreferences();}catch{prefs.stationAddress=before;prefs.bundled=old;Notice("未保存","请检查本机账户目录。");return;}
-                Dismiss();Navigate(3);return;
+                if(old.address!=host){
+                    change.offlineProof=null;change.status=null;change.syncReceipt=null;change.source=BuiltIn.Station;
+                    change.remoteCheckedAt=null;change.remoteDescription=null;change.remoteVersion=null;
+                    change.remoteOnline=0;change.remoteMax=0;change.remoteLatency=0;
+                    change.remoteManifestCount=0;change.remoteManifestVersion=null;change.remoteManifestLoader=null;
+                    change.feedNote=null;change.announcement=null;
+                }
+                string before=prefs.stationAddress,oldSelected=prefs.selected;bool oldStandard=prefs.standard,oldSolo=prefs.solo;
+                prefs.stationAddress=host;prefs.bundled=change;prefs.selected=null;prefs.standard=false;prefs.solo=false;
+                try{SavePreferences();}catch{prefs.stationAddress=before;prefs.bundled=old;prefs.selected=oldSelected;prefs.standard=oldStandard;prefs.solo=oldSolo;Notice("未保存","请检查本机账户目录。");return;}
+                bool refreshBundled=host!=""&&(old.address!=host||String.IsNullOrEmpty(old.remoteCheckedAt));
+                Dismiss();Navigate(3);
+                if(refreshBundled)DiscoverServer350(change);
+                return;
             }
             var next=prefs.servers.ToList();
             if(old==null)next.Add(item);
@@ -202,19 +215,21 @@ sealed partial class MainWindow {
                 }
                 item.iconPng=icon;next[next.IndexOf(old)]=item;
             }
-            bool discover=src==""&&host!=""&&(old==null||old.address!=host);
+            bool discover=src==""&&host!=""&&(old==null||old.address!=host||old.source!="");
             if(SaveList(next,item.id,true)&&discover)DiscoverServer350(item);
         },true));
         DialogActions(buttons.ToArray());name.Focus();
     }
     void DiscoverServer350(ServerEntry target,string testPublicKey=null){
-        if(preview||target==null||target==prefs.bundled||String.IsNullOrEmpty(target.address))return;
+        if(preview||target==null||String.IsNullOrEmpty(target.address))return;
+        bool bundled=target==prefs.bundled;
         manifestTestKey=testPublicKey;
         RunTask("读取服务器信息与随服清单",async ct=>{
             Progress("正在读取服务器状态",-1);
             var info=await Task.Run(()=>ServerPing.Probe(target.address,ct),ct);
             ct.ThrowIfCancellationRequested();
-            if(!prefs.servers.Contains(target)&&target!=prefs.standalone)throw new InvalidOperationException("服务器条目已变更，请重新添加。");
+            if(bundled){if(target!=prefs.bundled)throw new InvalidOperationException("服务器条目已变更，请重新添加。");}
+            else if(!prefs.servers.Contains(target)&&target!=prefs.standalone)throw new InvalidOperationException("服务器条目已变更，请重新添加。");
             target.status=info.Summary+"    "+DateTime.Now.ToString("HH:mm:ss");
             if(!info.Reachable){
                 SavePreferences();
@@ -235,7 +250,8 @@ sealed partial class MainWindow {
                 return;
             }
             Progress("正在校验随服清单",-1);
-            string cached=await Task.Run(()=>ServerManifestChannel.StoreManifest(info.ManifestJson,target.address,Path.Combine(GameRoot,"server-manifests"),target.id,ct,target.source,testPublicKey),ct);
+            string cacheId=bundled?ServerManifestChannel.EndpointCacheId(target.address):target.id;
+            string cached=await Task.Run(()=>ServerManifestChannel.StoreManifest(info.ManifestJson,target.address,Path.Combine(GameRoot,"server-manifests"),cacheId,ct,target.source,testPublicKey),ct);
             ct.ThrowIfCancellationRequested();
             var pack=await Task.Run(()=>ServerManifest.Load(cached,ct),ct);
             target.source=cached;target.remoteManifestCount=pack.Items.Length;
@@ -243,6 +259,13 @@ sealed partial class MainWindow {
             SavePreferences();
             report=I18n.IsEnglish?"Server information and manifest read ("+target.remoteManifestCount+" items).":"已读取服务器信息与随服清单（"+target.remoteManifestCount+" 项）。";
         },false,false,()=>{
+            if(bundled){
+                if(target==prefs.bundled&&SelectedServer==prefs.bundled){
+                    if(target.remoteManifestCount>0)SyncServer(false,false,false,false);
+                    else Notice("未提供随服清单","已读取服务器信息。请确认服务器正在运行后重试。");
+                }
+                return;
+            }
             if(ServerManifestChannel.IsAutoCachedSource(GameRoot,target.id,target.source))
                 SyncServer(false,false,false,false);
             else

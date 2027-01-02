@@ -102,7 +102,8 @@ sealed partial class MainWindow {
         string content=item.installed==null?I18n.T("尚未同步"):item.installed+"    /    "+(item.loader==""?I18n.T("原版"):"Fabric "+item.loader+"   ·   "+item.count+" "+I18n.T("项"));
         var panel=new Border{Background=Palette.Card(),BorderBrush=Palette.Border(),BorderThickness=new Thickness(1),Padding=new Thickness(18,16,18,16),CornerRadius=new CornerRadius(15),Margin=new Thickness(0,0,0,12)};
         var head=new DockPanel();panel.Child=head;Add(head,ServerTile(item));
-        var go=ActionButton(item.source==""?"同步原版":item.installed==null?"选择内容并同步":"检查更新与调整",()=>SyncServer(false,false,false,true),true);
+        bool bundledAddress=bundled&&!String.IsNullOrEmpty(item.address);
+        var go=ActionButton(bundledAddress?(item.installed==null?I18n.T("读取随服清单并同步"):I18n.T("预览更新与调整")):item.source==""?"同步原版":item.installed==null?"选择内容并同步":"检查更新与调整",()=>SyncServer(false,false,false,true),true);
         DockPanel.SetDock(go,Dock.Right);Add(head,go);
         var lines=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
         Add(lines,Copy("客户端整合包",19,Palette.Text(),true));Add(lines,Copy(item.installed==null?version:content,14,Palette.Muted()));Add(head,lines);Add(Body,panel);
@@ -110,17 +111,33 @@ sealed partial class MainWindow {
         string date="";string secondary="";string releaseNotes=null;
         string summary=item.announcement;
         if(bundled){
-            try{
-                var offer=StationFeed.Current(GameRoot,BuiltIn.Station,CancellationToken.None);
-                var pack=offer.Pack;title=I18n.T("多人生存")+"  ·  "+pack.Minecraft;secondary=pack.Release;
-                if(offer.Published==0)summary=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);
-                else{
-                    summary=I18n.T("必备内容")+"   ·   "+String.Join(I18n.IsEnglish?", ": "、",pack.Items.Where(m=>m.Required).Take(4).Select(m=>m.Name));
-                    var changes=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);
-                    date=DateTimeOffset.FromUnixTimeSeconds(offer.Published).LocalDateTime.ToString("yyyy.MM.dd");
-                    if(!changes.EndsWith("本次签发未改变模组版本。",StringComparison.Ordinal))releaseNotes=changes;
-                }
-            }catch{summary="本机清单待核对，请重新检查。";}
+            if(bundledAddress){
+                title=I18n.T("多人生存");secondary="";
+                bool found=false;
+                try{
+                    string cached=ServerManifestChannel.Cached(Path.Combine(GameRoot,"server-manifests"),ServerManifestChannel.EndpointCacheId(item.address),manifestTestKey);
+                    if(!String.IsNullOrEmpty(cached)){
+                        var pack=ServerManifest.Load(cached,CancellationToken.None);
+                        title=I18n.T("多人生存")+"  ·  "+pack.Minecraft;secondary=pack.Release;
+                        string localSummary=I18n.T("随服清单")+"   ·   "+pack.Items.Length+" "+I18n.T("项");
+                        summary=String.IsNullOrEmpty(item.announcement)?localSummary:item.announcement;
+                        found=true;
+                    }
+                }catch{summary=I18n.T("本机清单待核对，请重新检查。");found=true;}
+                if(!found){title=I18n.T("多人生存");secondary="";summary=I18n.T("随服清单：只填写地址即可读取。确认内容前不会下载或改动版本。");item.feedNote=null;}
+            }else{
+                try{
+                    var offer=StationFeed.Current(GameRoot,BuiltIn.Station,CancellationToken.None);
+                    var pack=offer.Pack;title=I18n.T("多人生存")+"  ·  "+pack.Minecraft;secondary=pack.Release;
+                    if(offer.Published==0)summary=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);
+                    else{
+                        summary=I18n.T("必备内容")+"   ·   "+String.Join(I18n.IsEnglish?", ": "、",pack.Items.Where(m=>m.Required).Take(4).Select(m=>m.Name));
+                        var changes=StationFeed.Bulletin(GameRoot,BuiltIn.Station,offer);
+                        date=DateTimeOffset.FromUnixTimeSeconds(offer.Published).LocalDateTime.ToString("yyyy.MM.dd");
+                        if(!changes.EndsWith("本次签发未改变模组版本。",StringComparison.Ordinal))releaseNotes=changes;
+                    }
+                }catch{summary=I18n.T("本机清单待核对，请重新检查。");}
+            }
         }
         if(item.profileId!=null){
             var links=new StackPanel{Orientation=Orientation.Horizontal};
@@ -157,7 +174,7 @@ sealed partial class MainWindow {
                 Add(update,Copy(I18n.T("清单更新")+"   ·   "+date,16,Palette.Text(),true));
                 Add(update,Copy(releaseNotes,14,Palette.Muted()));Add(Body,update);
             }
-            var state=Copy(item.feedNote??(bundled?"同步时检查更新":item.source.StartsWith("https://",StringComparison.OrdinalIgnoreCase)?"同步时检查服主清单":"使用本地清单"),13,Palette.Muted());
+            var state=Copy(item.feedNote??(bundled?(bundledAddress?I18n.T("随服清单 · 同步时重新读取"):"同步时检查更新"):item.source.StartsWith("https://",StringComparison.OrdinalIgnoreCase)?"同步时检查服主清单":"使用本地清单"),13,Palette.Muted());
             state.Margin=new Thickness(1,3,0,0);Add(Body,state);
         }
         if(!String.IsNullOrEmpty(report))Add(Body,Copy(report,14,Palette.Warn()));
