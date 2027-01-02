@@ -29,7 +29,7 @@ sealed partial class MainWindow {
     }
     static bool MatchesInstance(GameProfile p,string query){
         if(String.IsNullOrWhiteSpace(query))return true;
-        string text=p.name+" "+p.mc+" "+p.Label+" "+p.Platform+" "+p.memo;
+        string text=p.name+" "+p.mc+" "+p.Label+" "+p.Platform+" "+p.memo+" "+p.category+(p.favorite?" ★ 收藏 favorite":"");
         return query.Split(new[]{' ','　'},StringSplitOptions.RemoveEmptyEntries)
             .All(part=>text.IndexOf(part,StringComparison.OrdinalIgnoreCase)>=0);
     }

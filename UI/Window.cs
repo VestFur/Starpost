@@ -20,7 +20,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 [assembly:AssemblyTitle("Starpost 群星驿站")]
 [assembly:AssemblyProduct("Starpost")]
-[assembly:AssemblyVersion("3.5.1.0")]
+[assembly:AssemblyVersion("3.6.0.0")]
 
 namespace Starpost {
     sealed class Distribution {
@@ -32,6 +32,7 @@ namespace Starpost {
     }
     sealed class Preferences {
         public string libraryId {get;set;}
+        public string lastLaunchedId {get;set;}
         public string assetObjects {get;set;}
         public bool standard {get;set;}
         public string stationAddress {get;set;}
@@ -55,6 +56,12 @@ namespace Starpost {
         public int downloadThreads {get;set;}
         public int downloadRetries {get;set;}
         public int downloadTimeoutSec {get;set;}
+        public bool reducedMotion {get;set;}
+        public bool autoHeap {get;set;}
+        public int defaultWidth {get;set;}
+        public int defaultHeight {get;set;}
+        public bool defaultFull {get;set;}
+        public string defaultTitle {get;set;}
         public int defaultHeapMiB {get;set;}
         public string defaultJvmArgs {get;set;}
         public string defaultGameArgs {get;set;}
@@ -204,6 +211,10 @@ namespace Starpost {
                 prefs.channel="auto";prefs.mirrorBase="";prefs.proxyMode="system";
                 Engine.ApplyNetwork(prefs.channel,"",prefs.proxyMode,prefs.proxyHost,prefs.proxyPort,prefs.proxyUser,"",prefs.downloadThreads,prefs.downloadRetries,prefs.downloadTimeoutSec);
             }
+            reducedMotion=prefs.reducedMotion;
+            Engine.AutoDefault=prefs.autoHeap;
+            Engine.DefaultWidth=prefs.defaultWidth;Engine.DefaultHeight=prefs.defaultHeight;
+            Engine.DefaultFull=prefs.defaultFull;Engine.DefaultTitle=prefs.defaultTitle??"";
             Engine.DefaultHeapMiB=prefs.defaultHeapMiB>0?prefs.defaultHeapMiB:3072;
             Engine.DefaultJvmArgs=prefs.defaultJvmArgs??"";
             Engine.DefaultGameArgs=prefs.defaultGameArgs??"";
@@ -220,14 +231,6 @@ namespace Starpost {
         TextBlock LabelOf(string key){return UI<TextBlock>(key);}
         void ShowUI(string key,bool show){UI<FrameworkElement>(key).Visibility=show?Visibility.Visible:Visibility.Collapsed;}
         void On(string key,Action action){Btn(key).Click+=(s,e)=>action();}
-        void Fit(double w,double h){
-            bool small=w<980;
-            UI<FrameworkElement>("Header").Margin=new Thickness(small?17:36,0,small?10:22,0);
-            UI<FrameworkElement>("Tabs").Margin=new Thickness(0);
-            UI<FrameworkElement>("BrandWord").Visibility=small?Visibility.Collapsed:Visibility.Visible;
-            LabelOf("AccountName").MaxWidth=small?64:112;
-            ApplyTabMetrics(w);
-        }
         MainWindow(bool forPreview):this(forPreview,null){}
         MainWindow(bool forPreview,string startupFile){
             preview=forPreview;
@@ -246,9 +249,8 @@ namespace Starpost {
             Background=Brushes.MidnightBlue;
             using(var src=Resource("Shell.xaml"))view=(Grid)XamlReader.Load(src);
             Content=view;
-            UI<Image>("Backdrop").Source=Bitmap("Night.png");
             BuiltIn.Prepare();
-            distribution=new Distribution{minecraft=Pin,clientId=AppRegistration.Id,version="3.5.1",address=""};
+            distribution=new Distribution{minecraft=Pin,clientId=AppRegistration.Id,version="3.6.0",address=""};
             prefs=(preview?null:Read<Preferences>(SettingsFile))??new Preferences{follow=true,standard=true};
             if(!preview&&!File.Exists(SettingsFile)){string bc=InstallerDefaults.BootstrapChannel();if(bc!=null)prefs.channel=bc;int bt=InstallerDefaults.BootstrapThreads();if(bt>0)prefs.downloadThreads=bt;}
             NormalizePreferences();
@@ -257,7 +259,7 @@ namespace Starpost {
             if(!String.IsNullOrEmpty(prefs.assetObjects))try{Engine.UserAssetObjects=Engine.AssetObjects(prefs.assetObjects);}catch{prefs.assetObjects=null;}
             NormalizeServers();
             if(String.IsNullOrWhiteSpace(prefs.stationAddress)||!AddressOk(prefs.stationAddress))prefs.stationAddress="";
-            On("SyncCancel",Cancel);
+            On("SyncCancel",()=>{if(portalOp!=null)portalOp.Cancel();else Cancel();});
             if(prefs.address==null)prefs.address=distribution.address;
             if(!AddressOk(prefs.address)||prefs.address==null)prefs.address="";
             Fit(Width,Height); SizeChanged+=(s,e)=>Fit(e.NewSize.Width,e.NewSize.Height);
@@ -266,13 +268,7 @@ namespace Starpost {
             UI<Grid>("Header").MouseLeftButtonDown+=(s,e)=>{
                 if(e.ClickCount==2)zoom();else if(e.LeftButton==MouseButtonState.Pressed)DragMove();
             };
-            ConnectLibrary();On("PlayTab",()=>{manageId=null;Navigate(7);});On("DownloadTab",()=>{manageId=null;Navigate(8);});
-            On("SettingsTab",()=>Navigate(2));On("ServerTab",()=>Navigate(3));
-            On("Profile",()=>Navigate(6));On("Tasks",ShowTasks);
-            UI<Button>("TaskPanelClose").Click+=(s,e)=>HideTasks350();
-            KeyDown+=(s,e)=>{if(e.Key==Key.Escape){
-                if(portalOp!=null)portalOp.Cancel();else if(work!=null)Cancel();else if(OverlayVisible){CancelUpdateDownload();Dismiss();}else if(UI<FrameworkElement>("TaskPanelHost").Visibility==Visibility.Visible)HideTasks350();else Navigate(7);
-            }};
+            WireStation();
             Closing+=ClosingPortal;
             StateChanged+=OnWindowStateChanged;
             ConfigureTray();
@@ -281,6 +277,7 @@ namespace Starpost {
             Navigate(7);
         }
         async Task ReadState(){
+            if(preview)return;
             int revision=++reading;
             bool mod=false;string v=CurrentVersion;var selected=SelectedServer;var root=GameRoot;
             Auth.Label[] labels=new Auth.Label[0];string error=null;
@@ -315,39 +312,39 @@ namespace Starpost {
         }
         void Navigate(int n){
             if(OverlayVisible)return;
+            if(n!=tab){EndSelection();objectQuery=null;}
+            HideTasks350();int previous=tab;if(previous!=n)Slide(UI<Grid>("PageRight"),0);
             if(n!=1 || (tab!=1 && !showGuide && !localBook)){trailKey=null;trailPage=0;showGuide=false;localBook=false;}
-            bool settingsContext=n==2||n==9||n==1||n==4||n==5;
-            tab=n;ShowUI("Selected",n==7||n==8||n==3||settingsContext);ShowUI("LibraryView",n==7);
-            ShowUI("PlayView",n==0);ShowUI("ContentView",n!=0&&n!=7);
-            int selected=n==7?0:n==8?1:n==3?2:settingsContext?3:0;
-            UI<Border>("Selected").Margin=new Thickness(29+86*selected,0,0,0);
+            tab=n;
+            ShowUI("Selected",n!=0&&n!=6);
+            ShowUI("LibraryView",n==7);ShowUI("PlayView",n==0);ShowUI("ContentView",n!=0&&n!=7);
             RefreshUI();
-            if(n!=0&&n!=7)PageScrollTop();
-        }
-        void ApplyTabMetrics(double measuredWidth=0){
-            double avail=measuredWidth>0?measuredWidth:(view.ActualWidth>0?view.ActualWidth:(ActualWidth>0?ActualWidth:Width));bool compact=avail<1010;
-            double w=I18n.IsEnglish?(compact?96:102):(compact?82:86);
-            double fontSize=(I18n.IsEnglish||compact)?14:15;
-            Thickness pad=I18n.IsEnglish?(compact?new Thickness(2,8,2,8):new Thickness(4,8,4,8)):new Thickness(compact?6:10,8,compact?6:10,8);
-            foreach(var key in new[]{"PlayTab","DownloadTab","ServerTab","SettingsTab"}){
-                Btn(key).Width=w;Btn(key).FontSize=fontSize;Btn(key).Padding=pad;
+            if(previous!=0&&previous!=n){
+                Slide(UI<FrameworkElement>(n==7?"LibraryPane":n==0?"PlayView":"ContentView"),TabIndexFor(n)<TabIndexFor(previous)?-1:1);
             }
-            int selected=tab==7?0:tab==8?1:tab==3?2:(tab==2||tab==9||tab==1||tab==4||tab==5)?3:0;
-            UI<Border>("Selected").Margin=new Thickness((w-28)/2+w*selected,0,0,0);
         }
         void RefreshUI(){
-            bool busy=work!=null;ApplyTabMetrics();
-            foreach(var key in new[]{"PlayTab","DownloadTab","ServerTab","SettingsTab","Profile"}) Btn(key).IsEnabled=true;
-            var accountLabel=I18n.Raw(LabelOf("AccountName"));accountLabel.Text=String.IsNullOrEmpty(saved)?I18n.T("账户"):saved;
-            LabelOf("AccountName").Foreground=tab==6?(Appearance.Light?Palette.AccentDeep():Palette.Accent()):Palette.Text();
-            Btn("Profile").ToolTip="管理游戏账户与离线账户";
+            bool busy=work!=null;
+            Fit(ActualWidth>0?ActualWidth:Width,Height);
+            foreach(var key in new[]{"PlayTab","DownloadTab","ServerTab","SettingsTab","Profile"})Btn(key).IsEnabled=!busy;
+            var accountLabel=I18n.Raw(LabelOf("AccountName"));accountLabel.Text=String.IsNullOrEmpty(saved)?L("账户","Account"):saved;
+            LabelOf("AccountName").Foreground=tab==6?Palette.AccentText():Palette.Text();
+            Btn("Profile").ToolTip=L("账户与角色","Accounts and players");
+            if(busy&&tab!=7&&tab!=0){
+                ShowUI("ContentView",false);ShowUI("PlayView",true);
+                LabelOf("SyncTitle").Text=currentTask==null?L("正在处理","Working"):currentTask.Title;
+                Btn("SyncCancel").IsEnabled=!launching&&!cancelling;
+                Btn("SyncCancel").Content=cancelling?L("正在取消","Cancelling"):L("取消","Cancel");
+                I18n.Apply(view);return;
+            }
+            if(tab!=0&&tab!=7){ShowUI("PlayView",false);ShowUI("ContentView",true);}
             if(tab==7){RenderLibrary(busy);I18n.Apply(view);return;}
             if(tab==0){
                 LabelOf("SyncTitle").Text=SelectedServer==null?"同步游戏":SelectedServer.name;
                 Btn("SyncCancel").IsEnabled=busy&&!cancelling&&!launching;
                 Btn("SyncCancel").Content=cancelling?"正在取消":"取消";I18n.Apply(view);return;
             }
-            if(tab!=0){Details();I18n.Apply(view);}
+            if(tab!=0){ShowUI("PageSide",false);Details();I18n.Apply(view);}
         }
     }
 }

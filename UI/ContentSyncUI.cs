@@ -190,7 +190,8 @@ sealed partial class MainWindow {
             plan.Selected=plan.Changes.Where(c=>c.Selected).ToArray();
             finish(true);
         },true);
-        var cancel=ActionButton("取消",delegate{finish(false);});
+        modalBack=()=>finish(false);
+        var cancel=ActionButton("取消",modalBack);
         Right(actions,confirm);Right(actions,cancel);
         countBlock.VerticalAlignment=VerticalAlignment.Center;
         Add(actions,countBlock);

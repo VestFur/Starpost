@@ -322,6 +322,8 @@ sealed partial class MainWindow {
             head.Children.Clear();body.Children.Clear();foot.Children.Clear();
             var p=choice.Pack;bool confirm=changes!=null;
             var upper=new DockPanel();
+            modalBack=()=>finish(false);
+            if(confirm)modalBack=()=>render(null,true);
             var back=ActionButton("取消",()=>finish(false));
             back.Style=(Style)view.Resources["Ghost"];Right(upper,back);
             Add(upper,Trimmed(confirm?"核对变更   ·   "+item.name:p.Name??"服主整合包",24,Palette.Text(),true));

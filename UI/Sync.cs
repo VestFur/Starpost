@@ -34,7 +34,8 @@ sealed partial class MainWindow {
                 catch{Add(Dialog,Copy("未导出。请指定新的本机文件名。",13,"#FFD79B"));}
             }));
         }
-        DialogActions(ActionButton("完成",()=>done.TrySetResult(true),true));
+        modalBack=()=>done.TrySetResult(true);
+        DialogActions(ActionButton("完成",modalBack,true));
         using(ct.Register(()=>done.TrySetCanceled()))await done.Task;
     }
     void SyncServer(bool play,bool handoff=false,bool browse=false,bool full=false,bool oneClick=false){
@@ -138,7 +139,8 @@ sealed partial class MainWindow {
                 DialogStart("同步原版到本机","请关闭游戏，同步期间勿启动本版本。个人存档和设置保留。");
                 var join=new CheckBox{IsChecked=false,Content=Copy("加入本版本「多人游戏」列表   ·   "+item.address,14,"#B4ECD7")};
                 if(!String.IsNullOrEmpty(item.address))Add(Dialog,join);
-                DialogActions(ActionButton("取消",()=>ok.TrySetResult(false)),ActionButton("游戏已关闭，继续",()=>ok.TrySetResult(true),true));
+                modalBack=()=>ok.TrySetResult(false);
+            DialogActions(ActionButton("取消",modalBack),ActionButton("游戏已关闭，继续",()=>ok.TrySetResult(true),true));
                 using(ct.Register(()=>ok.TrySetCanceled())){bool proceed=await ok.Task;Dismiss();if(!proceed)throw new OperationCanceledException(ct);}
                 register=join.IsChecked==true;
             }

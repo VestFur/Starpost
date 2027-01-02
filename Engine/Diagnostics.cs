@@ -41,7 +41,7 @@ internal static class Diagnostics {
     internal const int MaxCrashFiles=12;
     internal const int MaxErrorChars=12000;
     internal const int MaxErrorBlocks=12;
-    internal const string AppVersion="3.5.1";
+    internal const string AppVersion="3.6.0";
     internal static string Marker{get{return L("[已脱敏]","[REDACTED]");}}
     static string L(string zh,string en){return I18n.IsEnglish?en:zh;}
     internal const string TruncNote="\n[内容已截断]\n";

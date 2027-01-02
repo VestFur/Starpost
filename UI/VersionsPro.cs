@@ -46,7 +46,8 @@ sealed partial class MainWindow {
         };
         render();
     }
-    void NewInstanceWizard(bool requireLoader) {
+    void NewInstanceWizard(bool requireLoader) {StartWizard(requireLoader,null);}
+    void StartWizard(bool requireLoader,string initial) {
         int stage = 0, loadGen = 0, optionGen = 0; bool closed = false;
         string selectedMc = "", platform = "", loaderVersion = "", query = "", loaderError = "", catalogError = "";
         Engine.LibraryVersionInfo[] versions = null; string[] loaderOptions = null; bool loadingLoaders = false;
@@ -232,7 +233,10 @@ sealed partial class MainWindow {
             footerButtons(new UIElement[] { stepButton("取消", cancel, false), prev, create });
         };
         render = () => { paint(); I18n.Apply(head); I18n.Apply(body); I18n.Apply(foot); };
-        loadVersions();
+        modalBack=cancel;
+        if(initial!=null&&catalog360!=null&&catalog360.Any(x=>x.Id==initial&&x.Supported)){
+            stage=1;versions=catalog360;selectedMc=initial;draft.Update(initial,"","");render();
+        }else loadVersions();
     }
 }
 }

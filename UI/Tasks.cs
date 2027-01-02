@@ -24,11 +24,14 @@ sealed partial class MainWindow {
         if(n<1024L*1024*1024)return (n/1048576.0).ToString("0.0")+" MiB";
         return (n/1073741824.0).ToString("0.00")+" GiB";
     }
-    void HideTasks350(){UI<Grid>("TaskPanelHost").Visibility=Visibility.Collapsed;}
+    void HideTasks350(){
+        var drawer=UI<Grid>("TaskPanelHost");bool focused=drawer.IsKeyboardFocusWithin;
+        drawer.Visibility=Visibility.Collapsed;if(focused)Btn("Tasks").Focus();
+    }
     void ShowTasks(){
         if(OverlayVisible)return;var host=UI<Grid>("TaskPanelHost");
         if(host.Visibility==Visibility.Visible){host.Visibility=Visibility.Collapsed;return;}
-        host.Visibility=Visibility.Visible;RenderTaskPanel();
+        host.Visibility=Visibility.Visible;RenderTaskPanel();Slide(host,1);Btn("TaskPanelClose").Focus();
     }
     TaskRecord StartTaskRecord(string title){
         var rec=new TaskRecord{Id=(++taskSerial).ToString("D3"),Title=title,Status="进行中",Stage=title,Started=DateTime.Now,Running=true};
@@ -50,9 +53,10 @@ sealed partial class MainWindow {
     }
     void RenderTaskPanel(){
         var host=UI<Grid>("TaskPanelHost");if(host==null||host.Visibility!=Visibility.Visible)return;
-        UI<TextBlock>("TaskPanelTitle").Text=I18n.T("任务中心");UI<TextBlock>("TaskPanelHint").Text=I18n.T("显示本次运行期间的任务；缺少真实数据的字段标为未知。");
+        UI<TextBlock>("TaskPanelTitle").Text=I18n.T("任务中心");UI<TextBlock>("TaskPanelHint").Text=preview?L("本次试用的演示记录","Simulated tasks in this session"):L("本次运行记录","This session");
         var list=UI<StackPanel>("TaskList");list.Children.Clear();var footer=UI<StackPanel>("TaskPanelFooter");footer.Children.Clear();
-        if(taskLog.Count==0){var empty=HomeText(I18n.T("暂无任务。准备游戏、下载资源或同步服务器时会在这里记录。"),13,Palette.Muted(),false,true);empty.Margin=new Thickness(0,12,0,0);list.Children.Add(empty);}
+        if(updateDownload!=null)Add(list,Act("update.cancel",L("取消启动器更新下载","Cancel launcher download"),CancelUpdateDownload,"secondary"));
+        if(taskLog.Count==0&&updateDownload==null){var empty=HomeText(I18n.T("暂无任务。准备游戏、下载资源或同步服务器时会在这里记录。"),13,Palette.Muted(),false,true);empty.Margin=new Thickness(0,12,0,0);list.Children.Add(empty);}
         AddTaskGroup(list,"进行中",taskLog.Where(x=>x.Running).ToList());
         AddTaskGroup(list,"已完成",taskLog.Where(x=>!x.Running&&x.Status=="已完成").ToList());
         AddTaskGroup(list,"失败与取消",taskLog.Where(x=>!x.Running&&x.Status!="已完成").ToList());
@@ -78,9 +82,9 @@ sealed partial class MainWindow {
         if(!rec.Running&&!String.IsNullOrEmpty(rec.Detail)&&rec.Status!="已完成"){var ex=new Expander{Header=HomeText(I18n.T("错误详情"),12,Palette.Bad(),true,false),IsExpanded=true,Foreground=Palette.Bad(),Margin=new Thickness(0,5,0,0),BorderThickness=new Thickness(0)};var body=new StackPanel();var msg=HomeText(I18n.T(rec.Detail),12,Palette.Muted(),false,true);msg.Margin=new Thickness(0,2,0,4);body.Children.Add(msg);var cp=DsButton("复制错误详情",()=>{try{Clipboard.SetText(rec.Detail);}catch{}},"link");cp.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(cp);ex.Content=body;sp.Children.Add(ex);}
         var br=new WrapPanel{Margin=new Thickness(0,5,0,0)};
         if(rec.Running&&rec==currentTask&&work!=null){var cancel=DsButton("取消任务",()=>Cancel(),"secondary");cancel.IsEnabled=!launching&&!cancelling;br.Children.Add(cancel);}
-        if(!rec.Running&&rec.Retry!=null){var retry=DsButton("重试",()=>{var a=rec.Retry;HideTasks350();a();},"secondary");br.Children.Add(retry);}
+        if(!rec.Running&&rec.Retry!=null&&work==null){var retry=DsButton("重试",()=>{var a=rec.Retry;HideTasks350();a();},"secondary");br.Children.Add(retry);}
         if(br.Children.Count>0)sp.Children.Add(br);
-        var card=Card350(sp,new Thickness(12,10,12,10),true);card.Margin=new Thickness(0,0,0,8);host.Children.Add(card);
+        host.Children.Add(Rule(sp,9));
     }
 }
 }

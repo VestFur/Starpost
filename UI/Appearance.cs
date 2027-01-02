@@ -44,10 +44,6 @@ sealed partial class MainWindow {
         Appearance.Light=theme=="light";
         Appearance.Accent=Appearance.NormalizeAccent(prefs.accent);
         var root=view;if(root==null)return;
-        var backdrop=view.FindName("Backdrop") as Image;if(backdrop!=null)backdrop.Visibility=Appearance.Light?Visibility.Collapsed:Visibility.Visible;
-        foreach(var overlayName in new[]{"BackdropLeft","BackdropRight"}){var overlay=view.FindName(overlayName) as System.Windows.Shapes.Rectangle;if(overlay!=null)overlay.Visibility=Appearance.Light?Visibility.Collapsed:Visibility.Visible;}
-        var focus=view.FindName("GameFocusFrame") as Border;if(focus!=null){if(focusDark==null){focusDark=focus.Background;focusDarkBorder=focus.BorderBrush;}focus.Background=Appearance.Light?Palette.B(Palette.CardHex):focusDark;focus.BorderBrush=Appearance.Light?Palette.Border():focusDarkBorder;}
-        var focusArt=view.FindName("GameFocusArt") as FrameworkElement;if(focusArt!=null)focusArt.Visibility=Appearance.Light?Visibility.Collapsed:Visibility.Visible;
         var content=view.FindName("ContentView") as Border;
         var pageFooter=view.FindName("PageFooterHost") as Border;if(pageFooter!=null){pageFooter.Background=Appearance.Light?Palette.Card():Palette.B("#F20B1426");pageFooter.BorderBrush=Palette.Border();}
         var taskCard=view.FindName("TaskPanelCard") as Border;if(taskCard!=null){taskCard.Background=Appearance.Light?Palette.Card():Palette.B("#F7142037");taskCard.BorderBrush=Palette.BorderStrong();}
@@ -59,7 +55,8 @@ sealed partial class MainWindow {
         ApplyInputStyles();
         RepaintShell();
         root.Background=Palette.Bg();
-        if(content!=null){content.Background=Palette.Surface();content.BorderBrush=Palette.Border();}
+        PaintStation();
+        if(content!=null){content.Background=Palette.Bg();content.BorderBrush=Palette.Border();}
         var selected=view.FindName("Selected") as Border;if(selected!=null)selected.Background=Palette.Accent();
         int scale=prefs.uiScale;if(scale<80||scale>140)scale=100;
         root.LayoutTransform=scale==100?(Transform)Transform.Identity:new ScaleTransform(scale/100.0,scale/100.0);

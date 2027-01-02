@@ -154,12 +154,6 @@ public static partial class Engine {
     struct MemoryStatusEx { public uint Length,MemoryLoad; public ulong TotalPhys,AvailPhys,TotalPageFile,AvailPageFile,TotalVirtual,AvailVirtual,AvailExtendedVirtual; }
     [DllImport("kernel32.dll",CharSet=CharSet.Auto,SetLastError=true)]
     static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
-    // Automatic memory is computed at launch from installed RAM, not persisted as a fixed custom value.
-    internal static int AutoHeapMb(){
-        try { var m=new MemoryStatusEx(); m.Length=(uint)Marshal.SizeOf(typeof(MemoryStatusEx)); if(GlobalMemoryStatusEx(ref m)&&m.TotalPhys>0){
-            double gb=m.TotalPhys/1073741824.0; int mb=(int)(gb*1024*0.5); if(mb<2048)mb=2048; if(mb>8192)mb=8192; return mb; } } catch {}
-        return 3072;
-    }
     internal static void MemoryInfo(out int totalMb,out int availMb){
         totalMb=0;availMb=0;
         try{var m=new MemoryStatusEx();m.Length=(uint)Marshal.SizeOf(typeof(MemoryStatusEx));if(GlobalMemoryStatusEx(ref m)){totalMb=(int)Math.Min(Int32.MaxValue,m.TotalPhys/1048576UL);availMb=(int)Math.Min(Int32.MaxValue,m.AvailPhys/1048576UL);}}catch{}
@@ -207,13 +201,23 @@ public static partial class Engine {
         try{ok=JavaIdentity(g).SequenceEqual(ProtectedData.Unprotect(Convert.FromBase64String(g.javaPin),null,DataProtectionScope.CurrentUser));}catch{}
         Need(ok,"本机 Java 与所选版本不符或文件有变化，请重新选择。");
     }
+    internal static int DefaultWidth,DefaultHeight;
+    internal static bool DefaultFull,AutoDefault;
+    internal static string DefaultTitle="";
+    internal static int HeapFor(string root,GameProfile g){
+        return g.memoryAuto||(g.heapMiB==0&&AutoDefault)?ExecutableHeap(AutoFor(root,g)):g.heapMiB==0?(DefaultHeapMiB>0?DefaultHeapMiB:3072):g.heapMiB;
+    }
     static void InstanceSettings(Plan p,GameProfile g,bool online){
         Need(g.Runtime==p.Loader&&g.mc==p.Version,"版本版本已变化，请刷新。");
-        p.Heap=g.memoryAuto?AutoHeapMb():g.heapMiB==0?(DefaultHeapMiB>0?DefaultHeapMiB:3072):g.heapMiB;
-        p.ExtraJvm=SplitArguments(String.IsNullOrWhiteSpace(g.jvmArgs)?DefaultJvmArgs:g.jvmArgs,true);
-        p.ExtraGame=SplitArguments(String.IsNullOrWhiteSpace(g.gameArgs)?DefaultGameArgs:g.gameArgs,false);
+        p.Heap=HeapFor(p.Root,g);
+        p.ExtraJvm=SplitArguments(!g.argumentsOverride&&String.IsNullOrWhiteSpace(g.jvmArgs)?DefaultJvmArgs:g.jvmArgs,true);
+        p.ExtraGame=SplitArguments(!g.argumentsOverride&&String.IsNullOrWhiteSpace(g.gameArgs)?DefaultGameArgs:g.gameArgs,false);
         p.WindowWidth=g.windowWidth;p.WindowHeight=g.windowHeight;p.Fullscreen=g.fullscreen;
         p.WindowTitle=(g.windowTitle??"").Trim();p.AutoJoin=(g.autoJoinServer??"").Trim();
+        if(!g.OwnDisplay){
+            ValidateLaunchOptions("","",DefaultWidth,DefaultHeight);
+            p.WindowWidth=DefaultWidth;p.WindowHeight=DefaultHeight;p.Fullscreen=DefaultFull;p.WindowTitle=DefaultTitle;
+        }
         if(p.AutoJoin.Length>0){Need(QuickPlaySupported(g.mc),"自动进入服务器需要 Minecraft 1.20 或更新版本。");Server(p.AutoJoin);}
         ApplyInstanceJava(p,g,online);
         p.DeferMusic=!online&&p.MetaLock.ContainsKey("audioLater")&&true.Equals(p.MetaLock["audioLater"]);

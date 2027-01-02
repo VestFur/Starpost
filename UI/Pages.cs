@@ -47,12 +47,12 @@ sealed partial class MainWindow {
         Add(text,note);Add(row,text);Add(Body,line);
     }
     void Details(){
+        if(tab==3){ListServers();return;}
         if(tab==8){DownloadPage();return;}
         if(tab==9){AboutPage();return;}
         if(tab==6){GamePage();return;}
         if(tab==5){RolePage();return;}
         if(tab==4){Accounts();return;}
-        if(tab==3){ListServers();return;}
         if(tab==1){
             if(!showGuide){if(localBook)TravelPage();else CommunityPage();return;}
             Heading("使用说明","联机准备与常见操作。");
@@ -81,9 +81,6 @@ sealed partial class MainWindow {
         }
 #if TRAIL_PREVIEW
         Row("群星足迹体验版","游戏、设置和手札使用独立的本机目录，不读取正式版的数据。");
-#else
-        Row("游戏目录",GameRoot,ActionButton("选择目录",ChooseFolder));
-#endif
         Section("本机数据");
         Row("游戏数据目录","切换游戏目录不会移动旧存档。启动器设置与登录信息保存在本机账户目录。",
             ActionButton("打开目录",()=>{try{Directory.CreateDirectory(GameRoot);Process.Start(new ProcessStartInfo(GameRoot){UseShellExecute=true});}catch{Notice("未能打开目录","请检查本机文件夹权限。");}}));
@@ -91,6 +88,7 @@ sealed partial class MainWindow {
         Row("关于群星驿站","版本信息、群星社区与群星足迹。",ActionButton("查看",()=>Navigate(9)));
         var loginState=Copy(Configured?"微软登录已配置，启动前核验账户与正版权益。":"微软登录尚未启用，可使用离线账户或外部启动器。",13,"#9DB2D4");
         loginState.Margin=new Thickness(0,16,0,0);Add(Body,loginState);
+#endif
     }
     void ChooseFolder(){
         DialogStart("选择游戏目录","新位置使用所选文件夹下的 StarpostLocalFiles330 子目录。请选择本机固定磁盘上的可写路径。切换后需要重新下载，旧世界与文件保留。");
@@ -120,8 +118,10 @@ sealed partial class MainWindow {
     }
     IInputElement focusBeforeDialog;
     void DialogStart(string title,string text){
+        modalBack=null;
         if(!OverlayVisible)focusBeforeDialog=Keyboard.FocusedElement;
-        ShowUI("Overlay",true);Dialog.Children.Clear();
+        if(!OverlayVisible)Slide(UI<Border>("DialogCard"),1);
+        HideTasks350();ShowUI("Overlay",true);Dialog.Children.Clear();
         var footer=UI<StackPanel>("DialogFooter");if(footer!=null)footer.Children.Clear();
         UI<ScrollViewer>("DialogScroll").ScrollToTop();
         UI<Grid>("Header").IsEnabled=false;UI<Grid>("PlayView").IsEnabled=false;UI<Grid>("LibraryView").IsEnabled=false;UI<Border>("ContentView").IsEnabled=false;
@@ -141,13 +141,13 @@ sealed partial class MainWindow {
         if(actions.Length>0)actions[actions.Length-1].Focus();
     }
     void Dismiss(){
-        ShowUI("PlanOverlay",false);
+        modalBack=null;ShowUI("PlanOverlay",false);
         foreach(var panel in new[]{"PlanHeader","PlanBody","PlanFooter"})UI<StackPanel>(panel).Children.Clear();
         Dialog.Children.Clear();ShowUI("Overlay",false);
         var dialogFooter=UI<StackPanel>("DialogFooter");if(dialogFooter!=null)dialogFooter.Children.Clear();
         UI<Grid>("Header").IsEnabled=true;UI<Grid>("PlayView").IsEnabled=true;UI<Grid>("LibraryView").IsEnabled=true;UI<Border>("ContentView").IsEnabled=true;
         if(focusBeforeDialog!=null&&!OverlayVisible){var target=focusBeforeDialog as FrameworkElement;focusBeforeDialog=null;if(target!=null&&target.IsVisible&&target.IsEnabled)Dispatcher.BeginInvoke(new Action(()=>{try{target.Focus();}catch{}}));}
-        if(updateReadyPromptPending&&!updateClosed&&verifiedUpdate!=null&&verifiedInstallerPath!=null&&File.Exists(verifiedInstallerPath)){updateReadyPromptPending=false;ShowVerifiedDialog(verifiedUpdate,verifiedInstallerPath);}
+        if(work==null&&portalOp==null&&updateReadyPromptPending&&!updateClosed&&verifiedUpdate!=null&&verifiedInstallerPath!=null&&File.Exists(verifiedInstallerPath)){updateReadyPromptPending=false;ShowVerifiedDialog(verifiedUpdate,verifiedInstallerPath);}
     }
     void Notice(string title,string text){
         DialogStart(title,text);DialogActions(ActionButton("关闭",Dismiss,true));

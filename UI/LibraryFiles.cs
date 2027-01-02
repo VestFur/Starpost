@@ -230,7 +230,7 @@ sealed partial class MainWindow {
         var names=picker.FileNames;
         DialogStart("加入「"+p.name+"」","原件保留，不覆盖同名文件。"+(mods?"模组会执行第三方代码，请确认版本、前置和来源。":"游戏内需手动选用资源包。"));
         I18n.Raw(TextLine(Dialog,String.Join("\n",names.Select(f=>IO.GetFileName(f))),14,"#BBDEEF",5));
-        Action reopen=()=>{if(mods&&manageId==p.id){manageProTab="mods";RefreshShelf();}else ManageFiles(p,mods);};
+        Action reopen=()=>{if(mods&&manageId==p.id){Dismiss();manageProTab="mods";RefreshShelf();}else ManageFiles(p,mods);};
         DialogActions(ActionButton("取消",reopen),ActionButton("确认添加",()=>{
             Dismiss();
             RunTask("添加本机文件",async ct=>{
@@ -269,7 +269,7 @@ sealed partial class MainWindow {
         RunTask("选择 Modrinth 模组",async ct=>{
             var pack=new ServerPack{LocalLibrary=true,LocalPlatform=p.Platform,Minecraft=p.mc,Loader=p.Fabric?p.loader:p.external,Name=p.name};
             var draft=await BrowseMods(new ServerEntry{name=p.name},pack,new PersonalChoice[0],ct,true);
-            if(draft==null||!draft.Any(x=>x.active))return;
+            if(draft==null||!draft.Any(x=>x.active))throw new OperationCanceledException(ct);
             Progress("正在核对前置与版本",5);
             var result=await Task.Run(()=>new Modrinth(pack,ct).Resolve(draft),ct);
             pack.Items=result.Merge(pack);
@@ -283,8 +283,9 @@ sealed partial class MainWindow {
             }
             TextLine(Dialog,result.Describe(),13,"#ABDBD1",10);
             TextLine(Dialog,"本机已有同名同摘要文件会复用。按版本核对文件与加载器。Fabric 另查编号与声明冲突。手动文件、嵌入前置和其他加载器的依赖版本仍需自行核对。不会覆盖或更新手动文件。",14,"#E2E9F5",8);
-            DialogActions(ActionButton("取消",()=>ok.TrySetResult(false)),ActionButton("确认下载",()=>ok.TrySetResult(true),true));
-            using(ct.Register(()=>ok.TrySetCanceled()))if(!await ok.Task)return;
+            modalBack=()=>ok.TrySetResult(false);
+            DialogActions(ActionButton("取消",modalBack),ActionButton("确认下载",()=>ok.TrySetResult(true),true));
+            using(ct.Register(()=>ok.TrySetCanceled()))if(!await ok.Task)throw new OperationCanceledException(ct);
             Dismiss();ct.ThrowIfCancellationRequested();
             var progress=UpdateLibrary(ct);
             await Task.Run(()=>Library.Add(root,p,true,new string[0],pack.Items,progress,ct),ct);

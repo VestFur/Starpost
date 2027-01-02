@@ -12,6 +12,9 @@ using System.Web.Script.Serialization;
 
 namespace Starpost {
 sealed partial class GameProfile {
+    public bool displayOverride {get;set;}
+    public bool argumentsOverride {get;set;}
+    internal bool OwnDisplay {get{return displayOverride||windowWidth!=0||windowHeight!=0||fullscreen||!String.IsNullOrWhiteSpace(windowTitle);}}
     public int heapMiB {get;set;}
     public bool memoryAuto {get;set;}
     public string java {get;set;}
@@ -112,7 +115,7 @@ static partial class Library {
     }
     internal static string Game(string root,GameProfile p){
         string dir=Folder(root,p.id);var q=Read(dir);
-        Need(q.memo==p.memo&&q.thumbnail==p.thumbnail&&q.serverId==p.serverId&&q.category==p.category&&q.favorite==p.favorite&&q.memoryAuto==p.memoryAuto&&q.heapMiB==p.heapMiB&&q.java==p.java&&q.javaPin==p.javaPin&&q.javaMode==p.ResolvedJavaMode&&q.jvmArgs==p.jvmArgs&&q.gameArgs==p.gameArgs&&q.windowWidth==p.windowWidth&&q.windowHeight==p.windowHeight&&q.fullscreen==p.fullscreen&&q.windowTitle==p.windowTitle&&q.autoJoinServer==p.autoJoinServer&&q.mc==p.mc&&q.loader==p.loader&&q.external==p.external&&q.packProof==p.packProof&&q.handoff==p.handoff&&q.archived==p.archived&&q.name==p.name,"版本发生变更，请刷新游戏库。");
+        Need(q.displayOverride==p.displayOverride&&q.argumentsOverride==p.argumentsOverride&&q.memo==p.memo&&q.thumbnail==p.thumbnail&&q.serverId==p.serverId&&q.category==p.category&&q.favorite==p.favorite&&q.memoryAuto==p.memoryAuto&&q.heapMiB==p.heapMiB&&q.java==p.java&&q.javaPin==p.javaPin&&q.javaMode==p.ResolvedJavaMode&&q.jvmArgs==p.jvmArgs&&q.gameArgs==p.gameArgs&&q.windowWidth==p.windowWidth&&q.windowHeight==p.windowHeight&&q.fullscreen==p.fullscreen&&q.windowTitle==p.windowTitle&&q.autoJoinServer==p.autoJoinServer&&q.mc==p.mc&&q.loader==p.loader&&q.external==p.external&&q.packProof==p.packProof&&q.handoff==p.handoff&&q.archived==p.archived&&q.name==p.name,"版本发生变更，请刷新游戏库。");
         return Path.Combine(dir,"game");
     }
     static void Write(string dir,GameProfile p){
@@ -236,7 +239,7 @@ static partial class Library {
         Need(url.Scheme=="https"&&url.Host=="cdn.modrinth.com"&&url.IsDefaultPort&&url.UserInfo==""&&url.Query==""&&
             url.Fragment==""&&row.Size>0&&row.Size<=536870912&&ServerManifest.FileOk(row.File),"模组下载地址或大小无效。");
         var req=(HttpWebRequest)WebRequest.Create(url);req.AllowAutoRedirect=false;req.Timeout=30000;req.ReadWriteTimeout=30000;
-        req.UserAgent="Starpost/3.5.1";
+        req.UserAgent="Starpost/3.6.0";
         using(ct.Register(req.Abort))using(var response=(HttpWebResponse)req.GetResponse()){
             Need(response.StatusCode==HttpStatusCode.OK&&(response.ContentLength<0||response.ContentLength==row.Size),"模组大小与本次预览不一致。");
             using(var input=response.GetResponseStream())using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write)){

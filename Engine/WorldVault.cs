@@ -106,7 +106,7 @@ internal static class WorldVault {
     static string CleanLabel(string label){
         var sb=new StringBuilder();foreach(char c in label)if(Char.IsLetterOrDigit(c)||c=='-'||c=='_')sb.Append(c);return sb.Length==0?"backup":sb.ToString();
     }
-    internal static string Restore(string root,GameProfile p,string zip,string world,Action<string,int> progress,CancellationToken ct){
+    internal static string Restore(string root,GameProfile p,string zip,string world,Action<string,int> progress,CancellationToken ct,bool copyOnly=false){
         if(!ValidName(world))throw new InvalidDataException("请填写有效的世界目录名。");
         Library.RequireClosed(root,p);Library.Check(zip);
         if(!File.Exists(zip))throw new InvalidDataException("备份文件不存在。");
@@ -144,7 +144,9 @@ internal static class WorldVault {
                 }
                 if(!hasLevel)throw new InvalidDataException("备份不含 level.dat，未恢复。");
             }
-            if(Directory.Exists(dest)){aside=dest+".before-restore-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff");Library.Check(aside);Directory.Move(dest,aside);}
+            ct.ThrowIfCancellationRequested();
+            if(copyOnly&&(File.Exists(dest)||Directory.Exists(dest)))throw new IOException("恢复目标已存在。");
+            if(!copyOnly&&Directory.Exists(dest)){aside=dest+".before-restore-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff");Library.Check(aside);Directory.Move(dest,aside);}
             Directory.Move(stage,dest);stage=null;
             if(aside!=null)try{Directory.Delete(aside,true);}catch{aside=null;}
             if(progress!=null)progress("世界已恢复",100);return dest;

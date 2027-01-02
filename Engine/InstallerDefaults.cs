@@ -5,6 +5,7 @@ using Microsoft.Win32;
 namespace Starpost {
 static class InstallerDefaults {
     static RegistryKey Open(string path) {
+        if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("STARPOST_TEST_HOME")))return null;
         try { var k=Registry.CurrentUser.OpenSubKey(path); if(k!=null)return k; } catch {}
         try { return Registry.LocalMachine.OpenSubKey(path); } catch { return null; }
     }

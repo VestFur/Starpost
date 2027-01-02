@@ -175,7 +175,11 @@ sealed partial class MainWindow {
     }
     void ContentToggle(GameProfile p,ContentPackEntry entry,string world){
         try{
-            ContentPacks.SetEnabled(GameRoot,p,ccType,entry.File,!entry.Enabled,world);
+            if(ccType==ContentPackType.ShaderPack){
+                var target=Collect(p,"shaders").Single(x=>!x.Removed&&IO.GetFileName(x.Asset)==entry.File);
+                ChangeFiles(p,new List<EntryRow>{target},target.Enabled?"disable":"enable");
+            }else ContentPacks.SetEnabled(GameRoot,p,ccType,entry.File,!entry.Enabled,world);
+            if(tab==7)RefreshShelf();
             ccStatusZh=(entry.Enabled?"已停用 ":"已启用 ")+entry.Name;ccErrorZh=null;
         }catch(Exception ex){ccStatusZh=null;ccErrorZh=ContentError(ex);}
         ContentCenterView(p);
@@ -186,7 +190,7 @@ sealed partial class MainWindow {
         DialogActions(ActionButton("取消",()=>ContentCenterView(p)),ActionButton("确认移除",()=>{
             if(work!=null)return;
             try{
-                ContentPacks.Remove(GameRoot,p,type,file,world);
+                ContentPacks.Remove(GameRoot,p,type,file,world);RefreshShelf();
                 ccStatusZh="已移除 "+name;ccErrorZh=null;
             }catch(Exception ex){ccStatusZh=null;ccErrorZh=ContentError(ex);}
             ContentCenterView(p);

@@ -22,7 +22,7 @@ sealed partial class MainWindow {
     void TravelPage(){
         Body.Children.Clear();
         var band=new Border{CornerRadius=new CornerRadius(15),Margin=new Thickness(0,0,0,22),
-            Background=new ImageBrush(UI<Image>("Backdrop").Source){Stretch=Stretch.UniformToFill}};
+            Background=Palette.Card()};
         var shade=new Border{CornerRadius=band.CornerRadius,Padding=new Thickness(26,23,23,23),
             Background=new LinearGradientBrush(Ink("#F209162F").Color,Ink("#30112644").Color,0)};
         band.Child=shade;Add(Body,band);

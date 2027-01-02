@@ -3,8 +3,8 @@ import argparse, os, re, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parent
 csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-DEFAULT_PRODUCT_CODE = "{F31D771F-4484-418B-AC5B-8A7C13A852F6}"
-DEFAULT_VERSION = "3.5.1"
+DEFAULT_PRODUCT_CODE = "{79D385C1-2DFF-4C0E-A996-EFD628DC0216}"
+DEFAULT_VERSION = "3.6.0"
 DEFAULT_STATE_KEY = r"Software\Starpost\Local340"
 
 parser = argparse.ArgumentParser(description="Build the Starpost setup wizard with an embedded MSI.")
@@ -23,7 +23,7 @@ state_key = args.state_key.strip().strip("\\")
 if not re.match(r"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$", product_code):
     raise SystemExit("product-code must be a braced GUID")
 if not re.match(r"^\d+(\.\d+){1,3}$", version):
-    raise SystemExit("version must be numeric, for example 3.5.1")
+    raise SystemExit("version must be numeric, for example 3.6.0")
 if not re.match(r"^Software\\[A-Za-z0-9_. -]+(\\[A-Za-z0-9_. -]+)*$", state_key):
     raise SystemExit("state-key must be a Software subkey such as Software\\Starpost\\Local340")
 if not msi.is_file():
@@ -34,7 +34,11 @@ def cs_literal(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 refs = "PresentationCore PresentationFramework WindowsBase System.Xaml System.Windows.Forms System.Drawing".split()
+version4 = version + ".0" * (3 - version.count("."))
 build_info = (
+    "[assembly:System.Reflection.AssemblyVersion(" + cs_literal(version4) + ")]\n"
+    "[assembly:System.Reflection.AssemblyFileVersion(" + cs_literal(version4) + ")]\n"
+    "[assembly:System.Reflection.AssemblyProduct(\"Starpost Setup\")]\n"
     "namespace StarpostSetup {\n"
     "    internal static class BuildInfo {\n"
     "        internal const string ProductCode = " + cs_literal(product_code) + ";\n"

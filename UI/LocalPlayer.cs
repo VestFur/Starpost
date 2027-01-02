@@ -71,7 +71,7 @@ sealed partial class MainWindow {
             launching=true;RefreshUI();
             var game=await Task.Run(()=>Engine.LaunchLocal(root,p,name,ct),ct);
             if(game==null)throw new IOException("未能启动游戏，请检查运行环境。");
-            games[p.id]=game;
+            games[p.id]=game;MarkStarted(p);
             game.Exited+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{
                 if(tab==7&&work==null&&!OverlayVisible){
                     int code=0;try{code=game.ExitCode;}catch{}

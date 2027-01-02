@@ -9,7 +9,7 @@ namespace Starpost {
 sealed partial class MainWindow {
     void Cancel(){
         if(work==null||launching||cancelling)return;
-        cancelling=true;Dismiss();RefreshUI();
+        cancelling=true;Dismiss();Progress(L("正在取消…","Cancelling…"),-1);RefreshUI();
         work.Cancel();
     }
     async void RunTask(string title,Func<CancellationToken,Task> action,bool manageGame=false,bool libraryJob=false,Action complete=null,bool retryable=false){
@@ -34,7 +34,7 @@ sealed partial class MainWindow {
         }
         FinishTaskRecord(rec,success?"已完成":(report=="已取消，可以重试"?"已取消":"未完成"),problem??report);
         {
-            Dismiss();task.Dispose();work=null;launching=cancelling=false;
+            task.Dispose();work=null;launching=cancelling=false;Dismiss();
             if(exitAfterWork)Close();
             else{
                 if(libraryJob){shelfReport=report;report="";RefreshUI();if(success&&complete!=null&&!OverlayVisible)complete();}

@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Text;
 namespace Starpost {
 internal static class BuiltIn {
-    static readonly string DirectoryPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Starpost-Local-330","bundled","3.3.0");
+    static readonly string DirectoryPath=Path.Combine((Environment.GetEnvironmentVariable("STARPOST_TEST_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Starpost-Local-330")),"bundled","3.3.0");
     internal static string Station {get{return Path.Combine(DirectoryPath,"station.json");}}
     internal static string Legacy {get{return Path.Combine(DirectoryPath,"Starpost.mrpack");}}
     internal static string Sample {get{return Path.Combine(DirectoryPath,"client-v2.json");}}

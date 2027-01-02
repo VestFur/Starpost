@@ -13,7 +13,7 @@ sealed partial class MainWindow {
     TextBlock settingsNoticeBlock;
     void SettingsNotice(string message, bool error = false) {
         if (settingsNoticeBlock == null) return;
-        settingsNoticeBlock.Text = I18n.T(message); settingsNoticeBlock.Foreground = error ? Palette.Bad() : Palette.Good();
+        settingsNoticeBlock.Visibility=Visibility.Visible;settingsNoticeBlock.Text = I18n.T(message); settingsNoticeBlock.Foreground = error ? Palette.Bad() : Palette.Good();
     }
     TextBox ProField(string text, int max = 2000, bool readOnly = false) {
         return new TextBox { Text = text ?? "", MaxLength = max, IsReadOnly = readOnly, FontSize = 14, Padding = new Thickness(9, 7, 9, 7),
@@ -48,7 +48,7 @@ sealed partial class MainWindow {
     void ProSave(Action change, string message, bool rerender) {
         var serializer=new JavaScriptSerializer();string backup=serializer.Serialize(prefs);
         try { change(); ApplyPreferences(); pendingSettingsNotice = message; pendingSettingsNoticeError = false; if (rerender) RefreshUI(); SettingsNotice(message); }
-        catch (Exception e) { try{prefs=serializer.Deserialize<Preferences>(backup);I18n.Configure(prefs.language);ApplyAppearance();}catch{} string error = e is InvalidDataException ? e.Message : "未保存，已保留原设置，请检查启动器数据目录的写入权限。"; pendingSettingsNotice = error; pendingSettingsNoticeError = true; if (rerender) RefreshUI(); SettingsNotice(error, true); }
+        catch (Exception e) { try{prefs=serializer.Deserialize<Preferences>(backup);NormalizePreferences();I18n.Configure(prefs.language);ApplyAppearance();}catch{} string error = e is InvalidDataException ? e.Message : "未保存，已保留原设置，请检查启动器数据目录的写入权限。"; pendingSettingsNotice = error; pendingSettingsNoticeError = true; if (rerender) RefreshUI(); SettingsNotice(error, true); }
     }
     void RenderSettingsProHost() {
         if (settingsHost == null) return; settingsHost.Children.Clear(); settingsNoticeBlock = null; updateStatusBlock = null;
@@ -65,11 +65,11 @@ sealed partial class MainWindow {
             if (hits == 0) Add(settingsHost, HomeText(I18n.T("没有找到相关设置。"), 14, Palette.Muted()));
             I18n.Apply(view); return;
         }
-        var notice = HomeText("", 13, Palette.Good()); notice.Margin = new Thickness(2, 4, 0, 10); settingsNoticeBlock = notice; Add(settingsHost, notice);
-        if (pendingSettingsNotice != null) { notice.Text = I18n.T(pendingSettingsNotice); notice.Foreground = pendingSettingsNoticeError ? Palette.Bad() : Palette.Good(); pendingSettingsNotice = null; pendingSettingsNoticeError = false; }
+        var notice = HomeText("", 13, Palette.Good()); notice.Margin = new Thickness(2, 4, 0, 10); settingsNoticeBlock = notice;notice.Visibility=Visibility.Collapsed; Add(settingsHost, notice);
+        if (pendingSettingsNotice != null) { notice.Visibility=Visibility.Visible;notice.Text = I18n.T(pendingSettingsNotice); notice.Foreground = pendingSettingsNoticeError ? Palette.Bad() : Palette.Good(); pendingSettingsNotice = null; pendingSettingsNoticeError = false; }
         string section = settingsSection;
         if (section == "download") RenderDownloadSettings();
-        else if (section == "launch") RenderLaunchSettings();
+        else if (section == "launch") LaunchEditor(null,settingsHost);
         else if (section == "behavior") RenderBehaviorSettings();
         else if (section == "update") RenderUpdateSettings();
         else if (section == "data") RenderDataSettings();
@@ -86,16 +86,14 @@ sealed partial class MainWindow {
         mirrorWrap.Visibility = ci == 3 ? Visibility.Visible : Visibility.Collapsed;
         var saveMirror = HomeButton("保存镜像", () => { try { string m = Engine.NormalizeMirror(mirror.Text.Trim()); ProSave(() => { prefs.mirrorBase = m; }, "镜像已保存", true); } catch (Exception e) { SettingsNotice(e is InvalidDataException ? e.Message : "镜像地址无效。", true); } });
         Add(mirrorWrap, saveMirror);
-        Add(settingsHost, ProCard("来源与镜像", "显示当前下载渠道；自定义镜像与自定义代理仅在选中时展开。", ProLine("下载渠道", chan), mirrorWrap));
-        int threads = prefs.downloadThreads == 0 ? 6 : prefs.downloadThreads;
-        var threadValue = HomeText(threads + " " + I18n.T("个并发线程"), 13, Palette.Muted());
-        var slider = new Slider { Minimum = 1, Maximum = 16, TickFrequency = 1, IsSnapToTickEnabled = true, Value = threads, Width = 320, Margin = new Thickness(0, 6, 0, 2) };
-        slider.ValueChanged += (s, e) => { int v = (int)Math.Round(slider.Value); threadValue.Text = v + " " + I18n.T("个并发线程"); };
-        var applyThreads = HomeButton("应用并发数", () => { int v=(int)Math.Round(slider.Value); ProSave(() => { prefs.downloadThreads = v; }, "已保存", true); });
+        Setting(settingsHost,I18n.T("下载渠道"),null,chan);Add(settingsHost,mirrorWrap);
+
+        Concurrency(settingsHost);
         var retry = ProCombo(Enumerable.Range(0, 6).Select(n => n.ToString()).ToArray(), Math.Max(0, Math.Min(5, prefs.downloadRetries)), i => ProSave(() => { prefs.downloadRetries = i; }, "已保存", true));
         var timeout = ProField((prefs.downloadTimeoutSec == 0 ? 45 : prefs.downloadTimeoutSec).ToString(), 3);
         var timeoutLine = new StackPanel { Orientation = Orientation.Horizontal }; timeoutLine.Children.Add(timeout); var toSave = HomeButton("应用超时", () => { int n; if (!int.TryParse(timeout.Text.Trim(), out n) || n < 10 || n > 180) { SettingsNotice("连接超时需为 10 到 180 秒。", true); return; } ProSave(() => { prefs.downloadTimeoutSec = n; }, "已保存", true); }); toSave.Margin = new Thickness(8, 0, 0, 0); timeoutLine.Children.Add(toSave);
-        Add(settingsHost, ProCard("性能", "并发、重试与超时只影响下载；连接超时以秒为单位，范围 10 至 180。拖动滑块不会写入设置，点击“应用并发数”后保存。", threadValue, slider, applyThreads, ProLine("失败重试次数", retry), ProLine("连接超时（秒）", timeoutLine)));
+        Setting(settingsHost,I18n.T("失败重试次数"),null,retry);
+        Setting(settingsHost,I18n.T("连接超时（秒）"),null,timeoutLine);
         string[] proxyKeys = { "system", "none", "custom" }; int pi = Math.Max(0, Array.IndexOf(proxyKeys, String.IsNullOrEmpty(prefs.proxyMode) ? "system" : prefs.proxyMode));
         var proxyMode = ProCombo(new[] { "跟随系统代理", "不使用代理", "自定义代理" }, pi, i => ProSave(() => { prefs.proxyMode = proxyKeys[i]; }, "已保存", true));
         var host = ProField(prefs.proxyHost, 200); var port = ProField(prefs.proxyPort.ToString(), 5); var user = ProField(prefs.proxyUser, 120); var pass = ProField("", 120); var clear = new CheckBox { Content = I18n.T("清除已保存的代理密码"), Foreground = Palette.Text(), Margin = new Thickness(0, 6, 0, 4) };
@@ -107,7 +105,7 @@ sealed partial class MainWindow {
             string secret = prefs.proxySecret ?? ""; if (clear.IsChecked == true) secret = ""; else if (pass.Text.Length > 0) secret = ProtectPreference(pass.Text);
             ProSave(() => { prefs.proxyHost = h; prefs.proxyPort = pt; prefs.proxyUser = user.Text.Trim(); prefs.proxySecret = secret; }, "代理设置已保存", true);
         }));
-        Add(settingsHost, ProCard("代理", "跟随系统代理、不使用代理或自定义 HTTP 代理；自定义输入仅在需要时展开。", ProLine("代理模式", proxyMode), customBox));
+        Setting(settingsHost,I18n.T("代理模式"),null,proxyMode);Add(settingsHost,customBox);
         Add(settingsHost, ProCard("连通测试", "向当前下载来源请求一份官方元数据，不登录账户，也不下载游戏文件。", HomeButton("测试当前来源", ProbeDownloadSource)));
     }
     void RenderLaunchSettings() {
@@ -161,36 +159,23 @@ sealed partial class MainWindow {
     void RenderGlobalMemoryCard() {
         int heap = prefs.defaultHeapMiB <= 0 ? 3072 : prefs.defaultHeapMiB;
         int totalMb = 0, availMb = 0; Engine.MemoryInfo(out totalMb, out availMb);
-        var info = HomeText(I18n.T("系统物理内存") + "：" + MemGiB(totalMb) + I18n.T("，已用 ") + MemGiB(totalMb - availMb) + I18n.T("，可用 ") + MemGiB(availMb) + "。", 12, Palette.Subtle());
+        var info = HomeText(HeapSummary(Engine.AutoFor(GameRoot,visibleProfile),totalMb),12,Palette.Subtle());
         var heapBox = ProField(heap.ToString(), 5);
         var heapRow = new StackPanel { Orientation = Orientation.Horizontal }; heapRow.Children.Add(heapBox);
-        var heapSave = HomeButton("保存内存", () => { int n; if (!int.TryParse(heapBox.Text.Trim(), out n) || n < 1024 || n > 32768) { SettingsNotice("内存需为 1024 到 32768 MiB。", true); return; } ProSave(() => { prefs.defaultHeapMiB = n; }, totalMb > 0 && n > totalMb ? "默认内存已保存；该值超过系统物理内存总量，可能导致卡顿或启动失败。" : n < 2048 ? "默认内存已保存；低于 2048 MiB 时大型整合包可能内存不足。" : "默认内存已保存", true); }); heapSave.Margin = new Thickness(8, 0, 0, 0); heapRow.Children.Add(heapSave);
+        var heapSave = HomeButton("保存内存", () => { int n; if (!int.TryParse(heapBox.Text.Trim(), out n) || n < 1024 || n > 32768) { SettingsNotice("内存需为 1024 到 32768 MiB。", true); return; } ProSave(() => { prefs.defaultHeapMiB = n; }, "默认内存已保存", true); }); heapSave.Margin = new Thickness(8, 0, 0, 0); heapRow.Children.Add(heapSave);
         var reset = HomeButton("恢复默认内存", () => ProSave(() => { prefs.defaultHeapMiB = 3072; }, "默认内存已恢复为 3072 MiB", true));
-        Add(settingsHost, ProCard("默认内存", "单位 MiB，范围 1024 至 32768；仅用于未单独设置内存的版本，单版本设置优先。数值过高可能拖慢系统，过低可能导致大型整合包内存不足。", info, ProLine("默认最大内存（MiB）", heapRow), reset));
+        Add(settingsHost, ProCard("默认内存", "1024 – 32768 MiB", info, ProLine("默认最大内存（MiB）", heapRow), reset));
     }
     void RenderBehaviorSettings() {
-        var lang = ProCombo(new[] { "简体中文", "English" }, prefs.language == "en" ? 1 : 0, i => { prefs.language = i == 0 ? "zh" : "en"; ApplyPreferences(); RefreshUI(); });
-        var theme = ProCombo(new[] { "深色", "浅色" }, prefs.theme == "light" ? 1 : 0, i => ProSave(() => { prefs.theme = i == 1 ? "light" : "dark"; }, "外观已应用", true));
-        var accents = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
-        foreach (var a in new[] { Tuple.Create("gold", "琥珀"), Tuple.Create("sky", "天空"), Tuple.Create("mint", "薄荷"), Tuple.Create("rose", "玫瑰") }) {
-            string key = a.Item1; bool current = Appearance.Accent == Appearance.NormalizeAccent(key);
-            var sw = new Button { Content = I18n.T(a.Item2), Height = 32, MinWidth = 76, Padding = new Thickness(11, 5, 11, 5), FontSize = 13, Margin = new Thickness(0, 0, 8, 0),
-                Background = Palette.B(Appearance.NormalizeAccent(key)), Foreground = Palette.B("#142033"), BorderBrush = current ? Palette.Text() : Palette.Border(), BorderThickness = new Thickness(current ? 2 : 1), FontWeight = current ? FontWeights.Bold : FontWeights.Normal };
-            sw.Click += (s, e) => { Appearance.Accent = Appearance.NormalizeAccent(key); ProSave(() => { prefs.accent = key; }, "强调色已应用", true); };
-            accents.Children.Add(sw);
-        }
-        var scales = new[] { 80, 90, 100, 110, 120, 130, 140 }; string[] scaleLabels = scales.Select(n => n + "%").ToArray(); int si = Math.Max(0, Array.IndexOf(scales, prefs.uiScale < 80 || prefs.uiScale > 140 ? 100 : prefs.uiScale));
-        var scale = ProCombo(scaleLabels, si, i => ProSave(() => { prefs.uiScale = scales[i]; }, "界面缩放已应用", true));
-        var tray = new CheckBox { Content = I18n.T("最小化到托盘"), IsChecked = prefs.trayOnMinimize, Foreground = Palette.Text(), FontSize = 14 }; bool trayInit = true; tray.Checked += (s, e) => { if (!trayInit) ToggleTray(); }; tray.Unchecked += (s, e) => { if (!trayInit) ToggleTray(); }; trayInit = false;
-        var upd = new CheckBox { Content = I18n.T("启动时自动检查并下载更新"), IsChecked = prefs.checkUpdates, Foreground = Palette.Text(), FontSize = 14 }; bool updInit = true; upd.Checked += (s, e) => { if (!updInit) ToggleCheckUpdates(); }; upd.Unchecked += (s, e) => { if (!updInit) ToggleCheckUpdates(); }; updInit = false;
-        var startup = new CheckBox { Content = I18n.T("登录 Windows 后打开主窗口"), IsChecked = StartupManager.IsEnabled(), Foreground = Palette.Text(), FontSize = 14 }; bool startInit = true; startup.Checked += (s, e) => { if (!startInit) ToggleStartup(); }; startup.Unchecked += (s, e) => { if (!startInit) ToggleStartup(); }; startInit = false;
-        Add(settingsHost, ProCard("语言与外观", "切换后立即应用并保存；默认语言为简体中文，默认主题为深色，默认强调色为琥珀。", ProLine("界面语言", lang), ProLine("主题", theme), ProLine("强调色", accents), ProLine("界面缩放（80% 至 140%）", scale)));
-        Add(settingsHost, ProCard("启动与行为", "以下开关独立保存，不改变其他设置。自动更新会在后台下载并校验，安装前由你确认。", tray, upd, startup));
+        Behavior360();
     }
     void RenderUpdateSettings() {
+        Setting(settingsHost,L("启动时自动检查并下载更新","Check and download on startup"),L("安装前确认","Confirm before installing"),Switch("auto.update","",prefs.checkUpdates,v=>ToggleCheckUpdates()));
         updateStatusBlock = HomeText(UpdateAutoStatusText(), 13, Palette.Muted());
         updateStatusBlock.Margin = new Thickness(0, 0, 0, 10);
-        Add(settingsHost, ProCard("版本与更新", "当前启动器 3.5.1；安装程序 3.5.1。安装更新不会代替开始游戏或修改版本。", updateStatusBlock, HomeButton("查看关于与版本信息", () => Navigate(9)), HomeButton("手动检查更新", CheckForUpdates, true)));
+        Setting(settingsHost,L("启动器","Launcher"),LauncherVersion(),Act("update.check",I18n.T("手动检查更新"),CheckForUpdates,"primary"));
+        updateStatusBlock.Margin=new Thickness(0,10,0,5);Add(settingsHost,updateStatusBlock);
+        Setting(settingsHost,L("关于","About"),"Starpost",Act("update.about",L("版本信息","Version info"),()=>Navigate(9),"secondary"));
     }
     void RenderAccountSettings() {
         Add(settingsHost, ProCard("游戏账户", (Configured ? I18n.T("微软登录已配置。") : I18n.T("微软登录尚未启用。")) + I18n.T("可管理微软账号、第三方认证账户、离线角色与正版启动器接力。"), HomeButton("前往游戏账户", () => Navigate(6), true)));

@@ -27,21 +27,22 @@ sealed partial class MainWindow {
     void AddOfflineDialog350(){
         DialogStart("添加离线角色","离线名称只保存在本机，不验证账号归属。输入 1 至 16 位英文字母、数字或下划线。");
         var box=ProField("",16);box.Margin=new Thickness(0,8,0,4);Add(Dialog,box);var hint=HomeText("",12,Palette.Warn(),false,true);Add(Dialog,hint);
-        DialogActions(ActionButton("取消",Dismiss),ActionButton("保存角色",()=>{string name=(box.Text??"").Trim();if(!Engine.LocalName(name)){hint.Text=I18n.T("请使用 1 至 16 位英文字母、数字或下划线。");return;}try{Engine.LocalRoster.Choose(Home,null,name);Dismiss();accountNotice350="已添加离线角色 "+name+"，可在当前版本中选用。";Navigate(6);}catch(Exception e){hint.Text=I18n.T(e is InvalidDataException?e.Message:"角色未保存，请检查本机数据目录的写入权限。");}},true));box.Focus();
+        DialogActions(ActionButton("取消",Dismiss),ActionButton("保存角色",()=>{string name=(box.Text??"").Trim();if(!Engine.LocalName(name)){hint.Text=I18n.T("请使用 1 至 16 位英文字母、数字或下划线。");return;}try{Engine.LocalRoster.Choose(Home,null,name);activeActor=name;actorSearch="";DropStage();Dismiss();accountNotice350="已添加离线角色 "+name+"，可在当前版本中选用。";Navigate(6);}catch(Exception e){hint.Text=I18n.T(e is InvalidDataException?e.Message:"角色未保存，请检查本机数据目录的写入权限。");}},true));box.Focus();
     }
     void SwitchMicrosoft350(Auth.Label a){RunTask("核对微软游戏账号",async ct=>{var result=await Task.Run(()=>Auth.Refresh(Home,distribution.clientId,a.Key,true,ct),ct);report="已核验并选用 "+result.Name;},true);}
     void SwitchThirdParty350(ThirdParty.Label a){RunTask("切换第三方账户",async ct=>{await Task.Run(()=>ThirdParty.Select(Home,a.Key,ct),ct);report="已选用第三方账户 "+a.Name;},true);}
     void GamePage(){
         var cur=CurrentAccountProfile();if(accountTab350==""){string mode=cur==null?(prefs.authMode??""):HomeMode(cur);accountTab350=mode=="offline"?"offline":mode=="thirdparty"?"thirdparty":"microsoft";}
+        if(accountTab350=="offline"){
+            try{var players=Engine.LocalRoster.Read(Home);if(players.Names.Count!=0){Wardrobe(cur,players);return;}}
+            catch(Exception e){BeginPage(L("角色不可读","Cannot read players"),e.Message);AccountRail();return;}
+        }
         BeginPage("账户","管理微软正版、离线角色与第三方认证账户；启动时按所选方式核验。");
         if(!String.IsNullOrEmpty(accountNotice350)){var n=HomeText(accountNotice350,13,Palette.Good(),true,true);n.Margin=new Thickness(0,0,0,10);Body.Children.Add(n);}
-        var tabs=new WrapPanel{Margin=new Thickness(0,0,0,12)};Body.Children.Add(tabs);
-        tabs.Children.Add(ChoiceChip("微软正版",accountTab350=="microsoft",()=>SetAccountTab350("microsoft")));tabs.Children.Add(ChoiceChip("离线角色",accountTab350=="offline",()=>SetAccountTab350("offline")));tabs.Children.Add(ChoiceChip("第三方账户",accountTab350=="thirdparty",()=>SetAccountTab350("thirdparty")));
-        var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(286)});Body.Children.Add(grid);
-        var main=new StackPanel();Grid.SetColumn(main,0);grid.Children.Add(main);
-        var side=new StackPanel();Grid.SetColumn(side,1);side.Margin=new Thickness(18,0,0,0);grid.Children.Add(side);
+        AccountRail();
+        var main=Body;var side=new StackPanel{Margin=new Thickness(0,12,0,0)};
         if(accountTab350=="microsoft")AccountMicrosoft350(main);else if(accountTab350=="offline")AccountOffline350(main,cur);else AccountThirdParty350(main);
-        AccountSide350(side,cur);
+        AccountSide350(side,cur);Add(Body,side);
     }
     void AccountMicrosoft350(Panel host){
         if(!Configured){

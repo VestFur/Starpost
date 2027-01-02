@@ -171,7 +171,7 @@ namespace Starpost {
             try{
                 ct.ThrowIfCancellationRequested();
                 var req=(HttpWebRequest)WebRequest.Create(new Uri(version.Url));
-                req.AllowAutoRedirect=false;req.Timeout=30000;req.ReadWriteTimeout=30000;req.UserAgent="Starpost/3.5.1";
+                req.AllowAutoRedirect=false;req.Timeout=30000;req.ReadWriteTimeout=30000;req.UserAgent="Starpost/3.6.0";
                 try{
                     using(ct.Register(req.Abort))using(var response=(HttpWebResponse)req.GetResponse()){
                         Need(response.StatusCode==HttpStatusCode.OK,"下载源返回异常状态。");

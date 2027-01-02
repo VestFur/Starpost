@@ -31,12 +31,13 @@ sealed partial class MainWindow {
             done.TrySetResult(ok?draft.ToArray():null);
         };
         done.Task.ContinueWith(_=>linked.Dispose(),TaskScheduler.Default);
-        Right(top,ActionButton("取消",()=>finish(false)));
+        modalBack=()=>finish(false);
+        Right(top,ActionButton("取消",modalBack));
         Add(top,Copy("在线找模组",25,"#FFF7DF",true));Add(head,top);
         Add(head,Trimmed(item.name+"    /    "+Labels(host)+"    /    Modrinth 正式版",14,"#A6C8E6"));
         var tools=new DockPanel{Margin=new Thickness(0,14,0,10)};
         var query=new TextBox{MaxLength=80,Padding=new Thickness(14,8,12,8),FontSize=16,
-            Background=Ink("#101E35"),Foreground=Brushes.White,CaretBrush=Brushes.White,
+            Background=Palette.Field(),Foreground=Palette.Text(),CaretBrush=Palette.Text(),
             BorderBrush=Ink("#42618A"),VerticalContentAlignment=VerticalAlignment.Center,
             ToolTip="输入模组名或英文关键词，按 Enter 搜索"};
         var tip=Copy("",14,"#F3CA85");var totals=Copy("",14,"#B4D8EF",true);

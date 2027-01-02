@@ -6,21 +6,34 @@
     <Setter Property="Background" Value="#162742"/><Setter Property="BorderBrush" Value="#40587A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-     <Border Name="Face" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" CornerRadius="8" Background="{TemplateBinding Background}">
-       <ContentPresenter RecognizesAccessKey="False" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
-     </Border>
+     <Grid RenderTransformOrigin=".5,.5">
+      <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+      <Border Name="Face" CornerRadius="7" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+       <ContentPresenter RecognizesAccessKey="False" VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+      </Border>
+      <Border Name="Tint" IsHitTestVisible="False" CornerRadius="7" Background="#989EBB" Opacity="0"/>
+      <Border Name="Ring" IsHitTestVisible="False" CornerRadius="7" BorderThickness="1" BorderBrush="{DynamicResource StationFocus}" Visibility="Collapsed"/>
+     </Grid>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".90"/><Setter TargetName="Face" Property="BorderBrush" Value="#8AB4F8"/></Trigger>
-      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".80"/></Trigger>
-      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".42"/></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#8AB4F8"/><Setter TargetName="Face" Property="BorderThickness" Value="2"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Opacity" Value=".19"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tint" Property="Background" Value="#172342"/><Setter TargetName="Tint" Property="Opacity" Value=".34"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".48"/></Trigger>
+
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
    </Style>
    <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="9,6"/></Style>
    <Style x:Key="Gold" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#FFCF77"/><Setter Property="Foreground" Value="#251B19"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="14"/></Style>
    <Style x:Key="Tab" TargetType="Button" BasedOn="{StaticResource Ghost}"><Setter Property="FontSize" Value="15"/><Setter Property="Width" Value="86"/><Setter Property="Height" Value="48"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-   <Style TargetType="TextBox"><Setter Property="FontFamily" Value="Microsoft YaHei UI"/><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="10,6"/><Setter Property="Background" Value="#112039"/><Setter Property="Foreground" Value="#F3F6FC"/><Setter Property="BorderBrush" Value="#40587A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CaretBrush" Value="#F3F6FC"/><Setter Property="SelectionBrush" Value="#FFCF77"/></Style>
+   <Style TargetType="TextBox">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+      <Grid>
+       <Border Background="{TemplateBinding Background}" CornerRadius="6" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ScrollViewer Name="PART_ContentHost" Focusable="False"/></Border>
+       <Border Name="Ring" IsHitTestVisible="False" CornerRadius="6" BorderBrush="{DynamicResource StationFocus}" BorderThickness="1" Visibility="Collapsed"/>
+      </Grid>
+      <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter><Setter Property="FontFamily" Value="Microsoft YaHei UI"/><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="10,6"/><Setter Property="Background" Value="#112039"/><Setter Property="Foreground" Value="#F3F6FC"/><Setter Property="BorderBrush" Value="#40587A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CaretBrush" Value="#F3F6FC"/><Setter Property="SelectionBrush" Value="#FFCF77"/></Style>
   <Style TargetType="ScrollBar">
    <Setter Property="Width" Value="10"/><Setter Property="Background" Value="Transparent"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
@@ -40,73 +53,43 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
 </Grid.Resources>
- <Image Name="Backdrop" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
- <Rectangle Name="BackdropLeft" IsHitTestVisible="False">
-  <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-   <GradientStop Offset="0" Color="#9B061129"/><GradientStop Offset=".34" Color="#5207152F"/><GradientStop Offset=".62" Color="#0007132C"/>
-  </LinearGradientBrush></Rectangle.Fill>
- </Rectangle>
- <Rectangle Name="BackdropRight" IsHitTestVisible="False">
-  <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-   <GradientStop Offset="0" Color="#C0060B1E"/><GradientStop Offset=".21" Color="#00071328"/><GradientStop Offset=".62" Color="#00071328"/>
-   <GradientStop Offset=".87" Color="#55071023"/><GradientStop Offset="1" Color="#E5091023"/>
-  </LinearGradientBrush></Rectangle.Fill>
- </Rectangle>
- <Grid Name="LibraryView" Margin="26,83,26,24">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <DockPanel Margin="7,3,3,18">
-   <Button Name="NewGame" DockPanel.Dock="Right" Content="＋  新建版本" VerticalAlignment="Center" Padding="22,10"/>
-   <Button Name="ImportGame" DockPanel.Dock="Right" Content="导入" Padding="22,10" VerticalAlignment="Center" Margin="0,0,11,0"/>
-   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-    <TextBlock Text="开始游戏" FontWeight="Bold" FontSize="30"/>
-    <TextBlock Name="CountLabel" Margin="15,4,0,0" VerticalAlignment="Center" Foreground="#AFC6E4" FontSize="14"/>
-   </StackPanel>
-  </DockPanel>
-  <Grid Grid.Row="1">
-   <Grid.ColumnDefinitions><ColumnDefinition Name="ShelfColumn" Width="27*" MinWidth="213"/><ColumnDefinition Name="ShelfGap" Width="14"/><ColumnDefinition Width="73*"/></Grid.ColumnDefinitions>
-   <Border Name="ShelfFrame" CornerRadius="18" Background="#EA0D172B" BorderThickness="1" BorderBrush="#324260" Padding="11">
+ <Grid Name="LibraryView" Margin="0,68,0,0">
+  <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid Name="LibraryPane">
+   <Grid.ColumnDefinitions><ColumnDefinition Name="ShelfColumn" Width="292"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Name="ShelfFrame" BorderThickness="0,0,1,0" Padding="16,12,16,14">
     <DockPanel>
-     <DockPanel DockPanel.Dock="Top" Margin="6,3,3,12">
-      <Button Name="ArchiveTab" DockPanel.Dock="Right" Content="归档" Style="{StaticResource Ghost}" Foreground="#B7CDE8" Padding="6" FontSize="13"/>
-      <TextBlock Name="ShelfLabel" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Text="版本列表"/>
+     <DockPanel DockPanel.Dock="Top" Margin="5,0,0,9">
+      <Button Name="ArchiveTab" DockPanel.Dock="Right" Style="{StaticResource Ghost}" Padding="8,4" FontSize="13"/>
+      <TextBlock Name="ShelfLabel" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold"/>
      </DockPanel>
-     <Border DockPanel.Dock="Top" BorderThickness="1" BorderBrush="#415572" Background="#B2091426" CornerRadius="8" Margin="2,0,2,10">
+     <Border Name="QueryFrame" DockPanel.Dock="Top" BorderThickness="1" CornerRadius="7" Margin="0,0,0,12">
       <Grid>
-       <TextBlock Name="QueryHint" Text="搜索版本" FontSize="13" VerticalAlignment="Center" Foreground="#A9BED5" Margin="10,0,3,0" IsHitTestVisible="False"/>
-       <TextBox Name="ShelfQuery" MaxLength="60" AutomationProperties.Name="筛选版本" Padding="8,7" Margin="0,0,28,0" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="White" CaretBrush="White" />
+       <Path Stroke="#879BB7" StrokeThickness="1.5" Data="M12 7 A5 5 0 1 1 2 7 A5 5 0 1 1 12 7 M10 10 L15 15" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0"/>
+       <TextBlock Name="QueryHint" FontSize="13" VerticalAlignment="Center" Margin="34,0,0,0" IsHitTestVisible="False"/>
+       <TextBox Name="ShelfQuery" MaxLength="60" Padding="1,7" Margin="30,0,29,0" Background="Transparent" BorderThickness="0" FontSize="14"/>
        <Button Name="ClearQuery" Visibility="Collapsed" Content="×" ToolTip="清除筛选" HorizontalAlignment="Right" Style="{StaticResource Ghost}" FontSize="17" Padding="8,3"/>
       </Grid>
      </Border>
-     <Button Name="RefreshShelf" DockPanel.Dock="Bottom" Style="{StaticResource Ghost}" Foreground="#ABC4E9" FontSize="14" Margin="0,9,0,0" Content="刷新列表"/>
-     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Shelf"/></ScrollViewer>
+     <Grid DockPanel.Dock="Bottom" Margin="0,7,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="6*"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
+      <Button Name="NewGame" FontWeight="SemiBold" Padding="3,8" Margin="0,0,6,0"/>
+      <Button Name="ImportGame" Padding="3,8" Grid.Column="1"/>
+     </Grid>
+     <DockPanel DockPanel.Dock="Bottom" Margin="5,6,0,0">
+      <Button Name="RefreshShelf" Style="{StaticResource Ghost}" DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" Content="&#xE72C;" Padding="9,3" FontSize="14" ToolTip="刷新列表"/>
+      <TextBlock Name="CountLabel" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+     <ScrollViewer Name="ShelfScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"><StackPanel Name="Shelf"/></ScrollViewer>
     </DockPanel>
    </Border>
-   <Border Name="GameFocusFrame" Grid.Column="2" CornerRadius="18" BorderThickness="1" BorderBrush="#445472">
-    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.85">
-      <GradientStop Offset="0" Color="#F61A3453"/><GradientStop Offset=".58" Color="#D313233E"/><GradientStop Offset="1" Color="#C109142D"/>
-    </LinearGradientBrush></Border.Background>
-    <Grid>
-     <Viewbox Name="GameFocusArt" Margin="0,0,0,2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Stretch="Uniform" Opacity=".48" IsHitTestVisible="False">
-      <Canvas Width="800" Height="278" ClipToBounds="True">
-       <Ellipse Width="104" Height="104" Canvas.Left="610" Canvas.Top="25" Fill="#33548BAC"/>
-       <Ellipse Width="72" Height="72" Canvas.Left="626" Canvas.Top="41" Fill="#DFF6CF8C"/>
-       <Path Data="M0,202 L90,175 151,192 284,150 363,162 424,139 484,143 545,112 591,118 666,78 727,133 800,117 800,254 0,254 Z" Fill="#65518095"/>
-       <Path Data="M0,213 L187,170 278,205 420,172 507,189 584,145 676,170 800,119 800,260 0,260 Z" Fill="#B4335F7D"/>
-       <Path Data="M0,189 L100,211 222,218 358,207 484,222 607,205 717,169 800,182 800,259 0,259 Z" Fill="#DC1E3957"/>
-       <Path Data="M635,40 L636,50 647,51 636,52 635,63 634,52 623,51 634,50 Z M503,36 L505,43 512,45 505,46 503,53 502,46 494,45 501,43 Z M740,51 L741,55 745,56 741,57 740,62 739,57 735,56 739,55 Z" Fill="#FFF2C3"/>
-      </Canvas>
-     </Viewbox>
-     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="4">
-      <StackPanel Name="GameFocus" Margin="25,14,23,16"/>
-     </ScrollViewer>
-    </Grid>
-   </Border>
+   <Border Name="GameFocusFrame" Grid.Column="1" ClipToBounds="True"><Grid Name="GameFocus"/></Border>
   </Grid>
-  <DockPanel Grid.Row="2" Margin="7,14,3,0">
+  <DockPanel Name="LibraryStatus" Grid.Row="1" Margin="20,8,20,10" Visibility="Collapsed">
    <Button Name="LibraryCancel" DockPanel.Dock="Right" Content="取消" Visibility="Collapsed"/>
    <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
-    <TextBlock Name="LibraryMessage" FontSize="14" Foreground="#C3D9F3" TextTrimming="CharacterEllipsis"/>
-    <ProgressBar Name="LibraryMeter" Height="4" Margin="0,8,0,0" Visibility="Collapsed" Background="#193554" BorderThickness="0" Foreground="#91EDCF"/>
+    <TextBlock Name="LibraryMessage" FontSize="14" TextTrimming="CharacterEllipsis"/>
+    <ProgressBar Name="LibraryMeter" Height="4" Margin="0,6,0,0" Visibility="Collapsed" Background="#193554" BorderThickness="0" Foreground="#91EDCF"/>
    </StackPanel>
   </DockPanel>
  </Grid>
@@ -120,8 +103,16 @@
    </StackPanel>
   </Border>
  </Grid>
-  <Border Name="ContentView" Background="#FB0B1327" Visibility="Collapsed" Padding="0,78,0,0">
-   <Grid>
+  <Border Name="ContentView" Background="#FB0B1327" Visibility="Collapsed" Padding="0,68,0,0">
+   <DockPanel>
+    <Border Name="PageSide" DockPanel.Dock="Left" Width="238" BorderThickness="0,0,1,0" Visibility="Collapsed">
+      <DockPanel Margin="12,17,12,12">
+        <StackPanel Name="PageSideTitle" DockPanel.Dock="Top"/>
+        <StackPanel Name="PageSideFoot" DockPanel.Dock="Bottom"/>
+        <ScrollViewer Name="PageSideScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="PageSideList"/></ScrollViewer>
+      </DockPanel>
+    </Border>
+   <Grid Name="PageRight" ClipToBounds="True">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel Name="PageHeaderHost" Margin="40,14,40,8"/>
     <ScrollViewer Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
@@ -131,18 +122,20 @@
      <StackPanel Name="PageFooter"/>
     </Border>
    </Grid>
+   </DockPanel>
   </Border>
-  <Grid Name="Header" VerticalAlignment="Top" Height="78" Margin="36,0,22,0" Background="Transparent">
+  <Border Name="HeaderRule" Height="1" Margin="0,67,0,0" VerticalAlignment="Top"/>
+  <Grid Name="Header" VerticalAlignment="Top" Height="66" Margin="24,0,14,0" Background="Transparent">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <StackPanel Name="Brand" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
-    <Viewbox Width="46" Height="46">
+    <Viewbox Width="36" Height="36">
      <Canvas Width="48" Height="48">
       <Path Data="M22,1 C25,16 27,20 43,22 C27,25 25,28 22,44 C19,28 17,25 1,22 C17,20 19,16 22,1Z" Fill="#FFCF72"/>
       <Path Data="M38,2 L40,7 45,9 40,11 38,16 36,11 31,9 36,7 Z" Fill="#FFF8E9"/>
       <Path Data="M5,26 C-8,44 31,27 42,17 C51,9 41,27 20,34 C5,40 -5,40 5,26Z" Fill="#FFF2CD"/>
      </Canvas>
     </Viewbox>
-    <TextBlock Name="BrandWord" Text="Starpost" FontFamily="Segoe UI" FontWeight="Bold" FontSize="26" Margin="9,-1,0,0" VerticalAlignment="Center"/>
+    <TextBlock Name="BrandWord" Text="Starpost" FontFamily="Segoe UI" FontWeight="Bold" FontSize="22" Margin="7,-1,0,0" VerticalAlignment="Center"/>
    </StackPanel>
    <Grid Name="Tabs" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0">
     <StackPanel Orientation="Horizontal">
@@ -174,7 +167,7 @@
      <Button Name="Exit" Style="{StaticResource Ghost}" Width="37" Height="36" ToolTip="关闭"><Path Stroke="#F0F4FF" StrokeThickness="1.6" Data="M0,0 L11,11 M0,11 L11,0"/></Button>
    </StackPanel>
  </Grid>
-  <Grid Name="TaskPanelHost" Panel.ZIndex="40" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="392" Margin="0,88,16,16">
+  <Grid Name="TaskPanelHost" KeyboardNavigation.TabNavigation="Cycle" Panel.ZIndex="40" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="392" Margin="0,88,16,16">
    <Border Name="TaskPanelCard" Background="#F7142037" BorderThickness="1" BorderBrush="#3A4D6A" CornerRadius="14" Padding="18,14">
     <Grid>
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -184,8 +177,8 @@
     </Grid>
    </Border>
   </Grid>
-  <Grid Name="Overlay" Panel.ZIndex="60" Background="#B8060B19" Visibility="Collapsed">
-   <Border Name="DialogCard" Background="#162541" Width="590" MaxHeight="640" BorderThickness="1" BorderBrush="#334767" CornerRadius="14" VerticalAlignment="Center" Padding="26,18,18,14" Margin="12">
+  <Grid Name="Overlay" KeyboardNavigation.TabNavigation="Cycle" Panel.ZIndex="60" Background="#B8060B19" Visibility="Collapsed">
+   <Border Name="DialogCard" Background="#162541" MaxWidth="590" MaxHeight="640" BorderThickness="1" BorderBrush="#334767" CornerRadius="14" VerticalAlignment="Center" Padding="26,18,18,14" Margin="12">
     <Grid>
      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <ScrollViewer Name="DialogScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -195,8 +188,8 @@
     </Grid>
    </Border>
   </Grid>
- <Grid Name="PlanOverlay" Background="#B8060B19" Visibility="Collapsed" Margin="0">
-  <Border Background="#101E36" MaxWidth="924" MaxHeight="698" BorderThickness="1" BorderBrush="#435779" CornerRadius="18" Padding="24,18" Margin="16">
+ <Grid Name="PlanOverlay" KeyboardNavigation.TabNavigation="Cycle" Panel.ZIndex="55" Background="#B8060B19" Visibility="Collapsed" Margin="0">
+  <Border Name="PlanFrame" Background="#101E36" MaxWidth="924" MaxHeight="698" BorderThickness="1" BorderBrush="#435779" CornerRadius="18" Padding="24,18" Margin="16">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel Name="PlanHeader"/>

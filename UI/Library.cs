@@ -26,6 +26,7 @@ sealed partial class MainWindow {
     string archiveId;
     string shelfReport="";
     readonly Dictionary<string,Process> games=new Dictionary<string,Process>();
+    System.Windows.Threading.DispatcherTimer refreshFeedback;
     void ConnectLibrary(){
         On("NewGame",()=>NewGame(false));On("ImportGame",ImportGame);
         On("ArchiveTab",()=>{manageId=null;inArchive=!inArchive;ClearShelfQuery();RefreshShelf();});
@@ -35,7 +36,13 @@ sealed partial class MainWindow {
             ShowUI("QueryHint",empty);ShowUI("ClearQuery",!empty);
             manageId=null;if(work==null&&tab==7)RefreshShelf();
         };
-        On("RefreshShelf",RefreshShelf);On("LibraryCancel",Cancel);
+        On("RefreshShelf",()=>{
+            if(refreshFeedback!=null)refreshFeedback.Stop();
+            RefreshShelf();var hint=LabelOf("CountLabel");string original=hint.Text;
+            hint.Text=L("列表已刷新","Refreshed");int serial=renderCount;
+            var timer=refreshFeedback=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1.3)};
+            timer.Tick+=(sender,args)=>{timer.Stop();if(serial==renderCount)hint.Text=original;};timer.Start();
+        });On("LibraryCancel",Cancel);
     }
     void RefreshShelf(){shelfReport="";RenderLibrary(work!=null);I18n.Apply(view);}
     void SetProfile(string id,bool archived){
@@ -59,69 +66,6 @@ sealed partial class MainWindow {
         var b=ActionButton(label,run,primary);b.Margin=new Thickness(0,0,9,9);b.Padding=new Thickness(15,10,15,10);
         if(!primary)b.FontSize=14;
         Add(panel,b);return b;
-    }
-    void RenderLibrary(bool busy){
-        foreach(var key in new[]{"NewGame","ImportGame","ArchiveTab","RefreshShelf","ShelfQuery","ClearQuery","Shelf","GameFocus"})UI<FrameworkElement>(key).IsEnabled=!busy;
-        ShowUI("LibraryCancel",busy);ShowUI("LibraryMeter",busy);
-        Btn("LibraryCancel").IsEnabled=!launching&&!cancelling;
-
-        bool managing=manageId!=null;
-        UI<Border>("ShelfFrame").Visibility=managing?Visibility.Collapsed:Visibility.Visible;
-        ((ColumnDefinition)view.FindName("ShelfColumn")).Width=managing?new GridLength(0):new GridLength(27,GridUnitType.Star);
-        ((ColumnDefinition)view.FindName("ShelfGap")).Width=managing?new GridLength(0):new GridLength(14);
-        if(busy)return;
-        LabelOf("LibraryMessage").Text=shelfReport!=""?shelfReport:Configured?"每个版本独立保存世界与设置。":"微软登录尚未启用  ·  可用离线角色，或用正版启动器接力";
-        var shelf=UI<StackPanel>("Shelf");var focus=UI<StackPanel>("GameFocus");shelf.Children.Clear();focus.Children.Clear();
-        Btn("ArchiveTab").Content=inArchive?"返回列表":"查看归档";
-        LabelOf("ShelfLabel").Text=inArchive?"归档区":"版本列表";
-        try{
-            int skipped;var all=Library.List(GameRoot,out skipped);
-            string query=UI<TextBox>("ShelfQuery").Text.Trim();
-            var active=all.Where(g=>g.archived==inArchive&&MatchesInstance(g,query)).ToList();
-            if(query!="")LabelOf("ShelfLabel").Text="匹配 "+active.Count+" 项";
-            LabelOf("CountLabel").Text=all.Count(g=>!g.archived)+" 个版本    /    "+all.Count(g=>g.archived)+" 个归档";
-            if(skipped>0)TextLine(shelf,"有 "+skipped+" 个版本描述无法读取，文件已保留。",13,"#FFD696");
-            var p=active.FirstOrDefault(g=>g.id==(inArchive?archiveId:prefs.libraryId))??active.FirstOrDefault();
-            foreach(var g in active){
-                var col=new StackPanel();
-                var nm=I18n.Raw(HomeText((g.favorite?"★ ":"")+g.name,15,Palette.Text(),true,false));Add(col,nm);
-                var lb=HomeText(g.Label+(String.IsNullOrWhiteSpace(g.category)?"":"   ·   "+g.category),12,Palette.Muted(),false,false);Add(col,lb);
-                if(p==g){var dot=HomeText("▸ "+I18n.T("当前"),11,Palette.AccentDeep(),true,false);Add(col,dot);}
-                var card=ActionButton("",()=>SetProfile(g.id,g.archived));
-                var face=new DockPanel();Add(face,ProfileTile(g,36));Add(face,col);
-                card.Content=face;card.ToolTip=g.name+" · "+g.Label+(String.IsNullOrWhiteSpace(g.memo)?"":"\n"+g.memo);I18n.Raw(card);
-                card.Padding=new Thickness(8,9,8,9);
-                System.Windows.Automation.AutomationProperties.SetName(card,g.name+" · "+g.Label);
-                card.HorizontalContentAlignment=HorizontalAlignment.Left;card.Margin=new Thickness(0,0,3,7);
-                card.Background=p==g?Palette.AccentSoft():Palette.Card();card.BorderBrush=p==g?Palette.Accent():Palette.Border();card.BorderThickness=p==g?new Thickness(2,0,0,0):new Thickness(1,0,0,0);
-                face.SetBinding(FrameworkElement.WidthProperty,new System.Windows.Data.Binding("ActualWidth"){Source=card,Converter=new RowWidth()});
-                Add(shelf,card);
-            }
-            if(p==null&&query!=""){
-                TextLine(focus,"没有匹配的版本",23,"#FFF3D4",12,true);
-                TextLine(focus,"可尝试版本号、名称或加载器。",15,"#C6DAEE",7);
-                var options=new WrapPanel{Margin=new Thickness(0,16,0,0)};Add(focus,options);Chip(options,"清除筛选",ClearShelfQuery);
-                return;
-            }
-            if(p==null){
-                TextLine(shelf,inArchive?"已归档的版本会留在这里。":"第一个版本会出现在这里。",14,"#A7BCD8",6);
-                TextLine(focus,inArchive?"已归档":"JAVA EDITION",13,"#99E6DE",4,true);
-                TextLine(focus,inArchive?"暂时没有归档":"从第一个世界开始",32,"#FFF3D4",14,true);
-                TextLine(focus,inArchive?"归档只收起列表项，随时可以恢复。":"选择右上角「新建版本」下载游戏与加载器。\n已有整合包、游戏目录或清单文件时，可选择「导入」。",16,"#D7E5F7",12);
-                if(inArchive)Chip(focus,"返回列表",()=>{inArchive=false;RefreshShelf();});
-                return;
-            }
-            bool running=Running(p);
-            if(manageId==p.id&&!running&&!p.archived){RenderManagementPro(p,focus);return;}
-            bool prepared=!p.handoff&&!p.archived&&Engine.LibraryReady(GameRoot,p.id,p.mc,p.Runtime);
-            bool incomplete=!p.handoff&&!p.archived&&!prepared&&Engine.HasReadyRecord(GameRoot,p.id);
-            int audio=Engine.AudioPending(GameRoot,p);
-            RenderHomeFocus(focus,p,running,prepared,incomplete,audio);
-        }catch{TextLine(focus,"版本读取失败，请检查游戏目录与文件权限后刷新列表。",15,"#FFD7A7");}
-    }
-    sealed class RowWidth:System.Windows.Data.IValueConverter {
-        public object Convert(object value,Type type,object parameter,System.Globalization.CultureInfo culture){return Math.Max(0,(double)value-23);}
-        public object ConvertBack(object value,Type type,object parameter,System.Globalization.CultureInfo culture){throw new NotSupportedException();}
     }
     void ChangeProfile(GameProfile p,string name,bool archive){
         try{Library.Change(GameRoot,p,name,archive);Dismiss();SetProfile(p.id,p.archived&&archive);}
@@ -183,6 +127,12 @@ sealed partial class MainWindow {
             DialogActions(ActionButton("同意并运行此安装器",()=>{Dismiss();PrepareNow(p,false,root,pin.Hash,delayed.IsChecked==true);}),ActionButton("暂不安装",Dismiss,true));
         }
     }
+    // A successful process start is the strongest local evidence available here.
+    // It does not identify a particular save or prove a server connection.
+    void MarkStarted(GameProfile p){
+        prefs.lastLaunchedId=p.id;
+        try{SavePreferences();}catch{ /* the game already started */ }
+    }
     void PrepareNow(GameProfile p,bool play,string root,string approvedInstaller=null,bool later=false,string address="",string mode="microsoft",string thirdKey=null){
         RunTask(play?(mode=="offline"?"正在核对本机游戏文件":"正在核验游戏账号"):"安装 "+p.Label,async ct=>{
             if(p.handoff||p.archived||Running(p)||root!=GameRoot)throw new InvalidDataException("该版本当前不可启动。");
@@ -207,7 +157,7 @@ sealed partial class MainWindow {
             launching=true;RefreshUI();Progress(mode=="offline"?"正在核对本机游戏文件 · "+offlineName:"正在启动 "+p.name,-1);
             var game=mode=="offline"?await Task.Run(()=>Engine.LaunchLocal(root,p,offlineName,ct)):await Task.Run(()=>Engine.LaunchLibrary(root,p.id,p.mc,p.Runtime,account,address));
             if(game==null)throw new IOException("未收到游戏进程，请检查运行环境。");
-            games[p.id]=game;game.Exited+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(tab==7&&work==null&&!OverlayVisible)RefreshShelf();}));
+            games[p.id]=game;MarkStarted(p);game.Exited+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(tab==7&&work==null&&!OverlayVisible)RefreshShelf();}));
             game.EnableRaisingEvents=true;report=mode=="offline"?"已启动 "+p.name+" · 离线角色 "+offlineName:mode=="thirdparty"?"已启动 "+p.name+" · 第三方账户 "+account.Name:"已启动 "+p.name;
         },false,true);
     }

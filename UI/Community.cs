@@ -64,7 +64,17 @@ sealed partial class MainWindow {
         var op=new CancellationTokenSource(auth?180000:25000);portalOp=op;
         DialogStart(title,auth?"正在核对网站。浏览器打开后，请在 Thsown 登录并明确同意。若页面未提供授权，请取消并等待网站更新。仅本次接收回调，最长 3 分钟。":
             revoke?"正在撤销本次启动器的社区授权。":"正在连接 Thsown 社区…");
-        DialogActions(ActionButton("取消",()=>op.Cancel()));
+        // Collapse keeps the same exclusive request and its explicit cancel control.
+        modalBack=()=>{
+            Dismiss();ShowUI("PlayView",true);ShowUI("ContentView",false);
+            UI<Grid>("Header").IsEnabled=false;
+            LabelOf("SyncTitle").Text=title;
+            LabelOf("ProgressText").Text=L("社区操作仍在进行。","Community request in progress.");
+            UI<ProgressBar>("Meter").IsIndeterminate=true;
+            Btn("SyncCancel").IsEnabled=true;
+            Btn("SyncCancel").Content=L("取消操作","Cancel request");
+        };
+        DialogActions(ActionButton("取消",()=>op.Cancel()),Act("portal.hide",L("收起","Hide"),modalBack));
         string error=null;
         try{
             await action(op.Token);
@@ -99,7 +109,7 @@ sealed partial class MainWindow {
             }
         }finally{
             if(!Online||revoke)ForgetPortal();
-            portalOp=null;op.Dispose();Dismiss();
+            portalOp=null;op.Dispose();Dismiss();ShowUI("PlayView",false);ShowUI("ContentView",true);
         }
         if(closingPortal){closingPortal=false;Close();return;}
         if(error!=null){
@@ -205,7 +215,7 @@ sealed partial class MainWindow {
         }));
     }
     void CommunityBanner(string title,string subtitle,string label,Action action){
-        var band=new Border{CornerRadius=new CornerRadius(16),Background=new ImageBrush(UI<Image>("Backdrop").Source){Stretch=Stretch.UniformToFill,Viewbox=new Rect(0,.22,1,.24)},Margin=new Thickness(0,0,0,18)};
+        var band=new Border{CornerRadius=new CornerRadius(16),Background=Palette.Card(),Margin=new Thickness(0,0,0,18)};
         var front=new Border{CornerRadius=band.CornerRadius,Padding=new Thickness(25,21,22,21),
             Background=new LinearGradientBrush(Ink("#FA0F213F").Color,Ink("#84132139").Color,0)};
         var row=new DockPanel();var text=new StackPanel();
@@ -228,9 +238,9 @@ sealed partial class MainWindow {
         Row("退出社区","撤销当前启动器的社区授权，不影响游戏账号。",ActionButton("退出并撤销",AskLogout));
     }
     void AboutPage(){
-        string version=distribution.version??"3.5.1";
-        BeginPage("关于","Starpost 群星驿站 · 启动器 "+version+" · 安装程序 3.5.1");
-        var ver=new StackPanel();ver.Children.Add(HomeText("群星驿站 "+version,22,Palette.Text(),true));var vd=HomeText(I18n.T("启动器与安装程序版本统一为 3.5.1。配置、版本目录与游戏数据沿用原位置，已有内容不会因升级被清除。"),13,Palette.Muted(),false,true);vd.Margin=new Thickness(0,4,0,0);ver.Children.Add(vd);
+        string version=distribution.version??"3.6.0";
+        BeginPage("关于","Starpost 群星驿站 · 启动器 "+version+" · 安装程序 3.6.0");
+        var ver=new StackPanel();ver.Children.Add(HomeText("群星驿站 "+version,22,Palette.Text(),true));var vd=HomeText(I18n.T("启动器与安装程序版本统一为 3.6.0。配置、版本目录与游戏数据沿用原位置，已有内容不会因升级被清除。"),13,Palette.Muted(),false,true);vd.Margin=new Thickness(0,4,0,0);ver.Children.Add(vd);
         var check=DsButton("检查更新",()=>CheckForUpdates(),"secondary");check.Margin=new Thickness(0,10,0,0);check.HorizontalAlignment=HorizontalAlignment.Left;ver.Children.Add(check);Body.Children.Add(Card350(ver));
         var community=new StackPanel();community.Children.Add(HomeText(I18n.T("社区"),15,Palette.Text(),true));var cd=HomeText(I18n.T("驿站社区用于查看帖子、发布内容与管理角色资料；群星足迹是本机旅行手札，内容仅保存在本机。"),13,Palette.Muted(),false,true);cd.Margin=new Thickness(0,4,0,9);community.Children.Add(cd);var cb=new WrapPanel();var ca=DsButton("社区账号",()=>Navigate(4),"secondary");ca.Margin=new Thickness(0,0,8,0);cb.Children.Add(ca);cb.Children.Add(DsButton("打开群星足迹",OpenBook,"secondary"));community.Children.Add(cb);Body.Children.Add(Card350(community));
         var help=new StackPanel();help.Children.Add(HomeText(I18n.T("帮助"),15,Palette.Text(),true));var hd=HomeText(I18n.T("使用说明涵盖联机准备、版本管理与常见操作。"),13,Palette.Muted(),false,true);hd.Margin=new Thickness(0,4,0,0);help.Children.Add(hd);var view=DsButton("查看使用说明",()=>{guideFromAbout=true;showGuide=true;Navigate(1);},"secondary");view.Margin=new Thickness(0,9,0,0);view.HorizontalAlignment=HorizontalAlignment.Left;help.Children.Add(view);Body.Children.Add(Card350(help));

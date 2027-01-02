@@ -106,7 +106,7 @@ sealed partial class MainWindow {
 
     static string LauncherVersion() {
         Version v = typeof(MainWindow).Assembly.GetName().Version;
-        if (v == null) return "3.5.1";
+        if (v == null) return "3.6.0";
         return v.Major + "." + v.Minor + "." + (v.Build < 0 ? 0 : v.Build);
     }
 
@@ -149,8 +149,9 @@ sealed partial class MainWindow {
         Add(Dialog, Copy("群星驿站 " + info.Version, 24, "#FFE1A4", true));
         TextLine(Dialog, "安装包大小：" + FormatUpdateBytes(info.Size) + "    来源：" + UpdateHost(info.Url), 13, "#C3D0E8", 8);
         updateProgressText = TextLine(Dialog, "已下载：准备连接…", 15, "#EAF1FF", 16, true);
-        TextLine(Dialog, "下载期间可以取消；按 Esc 或关闭程序也会停止下载并清理未完成的临时文件。", 13, "#9DB2D4", 10);
-        DialogActions(ActionButton("取消下载", CancelUpdateDownload));
+        TextLine(Dialog, L("按 Esc 收起窗口。下载将继续，可在任务中取消。","Esc hides this window. Cancel the download under Tasks."), 13, "#9DB2D4", 10);
+        modalBack=()=>{updateProgressText=null;Dismiss();};
+        DialogActions(ActionButton("取消下载", CancelUpdateDownload),Act("update.hide",L("后台下载","Continue in background"),modalBack));
     }
 
     void ShowDownloadFailure(UpdateInfo info, Exception ex) {
@@ -171,26 +172,29 @@ sealed partial class MainWindow {
                 return AppUpdates.DownloadAndVerify(info, cts.Token, delegate(long done, long total) { ReportUpdateProgress(cts, done, total); });
             });
             if (updateDownload == cts) updateDownload = null;
+            bool visible=updateProgressText!=null&&Dialog.Children.Contains(updateProgressText);
             updateProgressText = null;
             verifiedUpdate = info;
             verifiedInstallerPath = path;
             SetUpdateAutoStage("ready", info.Version, "");
             if (updateClosed) return;
-            if (background && OverlayVisible) { updateReadyPromptPending = true; return; }
+            if ((OverlayVisible && !visible) || work!=null || portalOp!=null) { updateReadyPromptPending = true; return; }
             ShowVerifiedDialog(info, path);
         } catch (OperationCanceledException) {
             if (updateDownload == cts) updateDownload = null;
+            bool visible=updateProgressText!=null&&Dialog.Children.Contains(updateProgressText);
             updateProgressText = null;
             SetUpdateAutoStage("cancelled", "", "");
-            if (!background && !updateClosed && OverlayVisible) Notice("下载已取消", "未保存未完成的安装包，也没有运行任何安装程序。");
+            if (visible && !background && !updateClosed && OverlayVisible) Notice("下载已取消", "未保存未完成的安装包，也没有运行任何安装程序。");
         } catch (Exception ex) {
             if (updateDownload == cts) updateDownload = null;
+            bool visible=updateProgressText!=null&&Dialog.Children.Contains(updateProgressText);
             updateProgressText = null;
             SetUpdateAutoStage("failed", "", UpdateProblem(ex));
-            if (!updateClosed && !background && OverlayVisible) ShowDownloadFailure(info, ex);
+            if (visible && !updateClosed && !background && OverlayVisible) ShowDownloadFailure(info, ex);
         } finally {
             if (updateDownload == cts) updateDownload = null;
-            cts.Dispose();
+            cts.Dispose();if(!updateClosed)RenderTaskPanel();
         }
     }
 

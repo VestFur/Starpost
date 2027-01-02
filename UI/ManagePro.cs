@@ -19,30 +19,10 @@ sealed partial class MainWindow {
         internal bool Disabled,Locked,Fabric;
     }
     string manageProTab="overview",manageProProfile="",manageProModQuery="",manageProNotice="";
-    readonly HashSet<string> manageProSelected=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    HashSet<string> manageProSelected=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     static readonly string[] ModBuiltins={"fabricloader","minecraft","java","quilt_loader","quilted_fabric_api"};
-    void RenderManagementProLegacy(GameProfile p,Panel panel){
-        if(manageProProfile!=p.id){manageProProfile=p.id;manageProTab="overview";manageProModQuery="";manageProNotice="";manageProSelected.Clear();}
-        var top=new DockPanel();Add(panel,top);
-        var back=HomeButton(I18n.T("返回版本"),()=>{manageId=null;manageProNotice="";RefreshShelf();});Right(top,back);
-        Add(top,HomeText(I18n.T("版本管理")+"  ·  "+p.name,23,Palette.Text(),true,false));
-        var summary=new WrapPanel(){Margin=new Thickness(0,6,0,10)};
-        Add(panel,summary);Add(summary,HomeText("Minecraft "+p.mc,12,Palette.Muted(),true));
-        Add(summary,HomeText("   ·   "+p.Label+"   ·   ",12,Palette.Muted()));
-        string javaModeNow=p.ResolvedJavaMode;string java=javaModeNow=="custom"?I18n.T("Java 已指定"):javaModeNow=="auto"?I18n.T("Java 自动选择"):I18n.T("Java 跟随全局");Add(summary,HomeText(java,12,Palette.Muted()));
-        Add(summary,HomeText("   ·   "+MemorySummary(p),12,Palette.Muted()));
-        var tabs=new WrapPanel(){Margin=new Thickness(0,2,0,12)};Add(panel,tabs);
-        foreach(var pair in new[]{new[]{"overview","概览"},new[]{"launch","启动设置"},new[]{"mods","模组"},new[]{"export","导出"},new[]{"data","版本数据"}}){
-            string key=pair[0];var b=HomeButton(pair[1],()=>{manageProTab=key;manageProNotice="";RefreshShelf();},manageProTab==key);Add(tabs,b);
-        }
-        if(manageProTab=="overview")ManagementOverviewPro(p,panel);
-        else if(manageProTab=="launch")ManagementLaunchPro(p,panel);
-        else if(manageProTab=="mods")ManagementModsPro(p,panel);
-        else if(manageProTab=="export")ManagementExportPro(p,panel);
-        else ManagementDataPro(p,panel);
-    }
     string MemorySummary(GameProfile p){
-        if(p.memoryAuto)return I18n.T("内存自动分配")+" ≈ "+Engine.AutoHeapMb()+" MiB";
+        if(p.memoryAuto)return I18n.T("内存自动分配")+" ≈ "+Engine.AutoFor(GameRoot,p)+" MiB";
         if(p.heapMiB>0)return I18n.T("自定义内存")+" "+p.heapMiB+" MiB";
         return I18n.T("内存跟随全局")+" "+(prefs.defaultHeapMiB>0?prefs.defaultHeapMiB:3072)+" MiB";
     }
@@ -127,15 +107,13 @@ sealed partial class MainWindow {
         },javaModeNow=="custom"));
         Add(host,HomeCard(javaPanel,new Thickness(18,15,18,10)));
         int totalMb,availMb;Engine.MemoryInfo(out totalMb,out availMb);
-        int usedMb=Math.Max(0,totalMb-availMb);
         var memPanel=new StackPanel();
         Add(memPanel,HomeText(I18n.T("游戏内存"),15,Palette.Text(),true));
-        Add(memPanel,HomeText(I18n.T("当前")+"："+MemorySummary(p)+I18n.T("。全局默认")+"："+(prefs.defaultHeapMiB>0?prefs.defaultHeapMiB:3072)+" MiB"+I18n.T("。自动分配按本机物理内存计算并保留系统余量。"),12,Palette.Muted()));
-        Add(memPanel,HomeText(I18n.T("系统物理内存")+"："+I18n.T("总计")+" "+totalMb+" MiB  ·  "+I18n.T("已用")+" "+usedMb+" MiB  ·  "+I18n.T("可用")+" "+availMb+" MiB",12,Palette.Muted()));
+        Add(memPanel,HomeText(HeapSummary(Engine.AutoFor(GameRoot,p),totalMb),12,Palette.Muted()));
         var memButtons=new WrapPanel(){Margin=new Thickness(0,8,0,0)};Add(memPanel,memButtons);
         Add(memButtons,HomeButton("跟随全局",()=>{var memFollow=p.Clone();memFollow.memoryAuto=false;memFollow.heapMiB=0;SaveInstanceChange(p,memFollow,"内存已改为跟随全局。");},!p.memoryAuto&&p.heapMiB==0));
         Add(memButtons,HomeButton("自动分配",()=>{var memAuto=p.Clone();memAuto.memoryAuto=true;SaveInstanceChange(p,memAuto,"内存已改为自动分配。");},p.memoryAuto));
-        int initial=p.memoryAuto?Engine.AutoHeapMb():p.heapMiB>0?p.heapMiB:(prefs.defaultHeapMiB>0?prefs.defaultHeapMiB:3072);
+        int initial=p.memoryAuto?Engine.AutoFor(GameRoot,p):p.heapMiB>0?p.heapMiB:(prefs.defaultHeapMiB>0?prefs.defaultHeapMiB:3072);
         if(initial<1024)initial=1024;if(initial>32768)initial=32768;
         var ram=ProField(initial.ToString(),6);ram.Width=100;ram.VerticalAlignment=VerticalAlignment.Center;
         var slider=new Slider{Minimum=1024,Maximum=32768,Value=initial,TickFrequency=512,IsSnapToTickEnabled=false,Width=330,VerticalAlignment=VerticalAlignment.Center};
@@ -149,18 +127,13 @@ sealed partial class MainWindow {
         checkMemory=()=>{
             int n;
             if(!int.TryParse(ram.Text.Trim(),out n)||n<1024||n>32768){ramHint.Text=I18n.T("请输入 1024 到 32768 MiB 之间的整数。");ramHint.Foreground=Palette.Bad();return;}
-            if(n<2048){ramHint.Text=I18n.T("分配偏低，大型整合包可能内存不足或频繁卡顿。");ramHint.Foreground=Palette.Warn();}
-            else if(totalMb>0&&n>totalMb){ramHint.Text=I18n.T("高于系统物理内存，可能启动失败或使系统严重变慢。");ramHint.Foreground=Palette.Bad();}
-            else if(availMb>0&&n>availMb){ramHint.Text=I18n.T("高于当前可用内存，请关闭其他程序或使用虚拟内存。");ramHint.Foreground=Palette.Warn();}
-            else if(totalMb>0&&n>totalMb*4/5){ramHint.Text=I18n.T("接近系统物理内存上限，请为系统保留足够空间。");ramHint.Foreground=Palette.Warn();}
-            else{ramHint.Text=I18n.T("数值处于当前可用范围内。");ramHint.Foreground=Palette.Good();}
+            ramHint.Text="";
         };
         slider.ValueChanged+=(s,e)=>{if(syncing)return;syncing=true;ram.Text=((int)Math.Round(slider.Value)).ToString();syncing=false;checkMemory();};
         ram.TextChanged+=(s,e)=>{if(syncing)return;int n;if(int.TryParse(ram.Text.Trim(),out n)&&n>=1024&&n<=32768){syncing=true;slider.Value=n;syncing=false;}checkMemory();};
         checkMemory();
         var applyRam=HomeButton("保存自定义内存",()=>{int n;if(!int.TryParse(ram.Text.Trim(),out n)||n<1024||n>32768){Notice("内存数值无效","请输入 1024 到 32768 MiB 之间的整数。");return;}var memCustom=p.Clone();memCustom.memoryAuto=false;memCustom.heapMiB=n;SaveInstanceChange(p,memCustom,"已保存本版本的自定义内存。");});
         Add(ramLine,applyRam);
-        Add(memPanel,HomeText(I18n.T("自定义内存范围为 1024–32768 MiB。给系统与其他程序保留足够内存；值过高可能导致启动失败。"),12,Palette.Warn()));
         Add(host,HomeCard(memPanel,new Thickness(18,15,18,10)));
         var serverPanel=new StackPanel();
         Add(serverPanel,HomeText(I18n.T("服务器登录方式与自动进入"),15,Palette.Text(),true));
@@ -256,7 +229,7 @@ sealed partial class MainWindow {
         }catch{foreach(char bad in Path.GetInvalidFileNameChars())baseName=baseName.Replace(bad,' ');info.Name=baseName;}
         if(String.IsNullOrWhiteSpace(info.Name))info.Name=baseName;
         if(String.IsNullOrWhiteSpace(info.Version))info.Version=I18n.T("版本未知");
-        string managed=Path.GetFileNameWithoutExtension(baseName);
+        string managed=baseName;
         info.Locked=p.serverId!=null&&p.Mods&&Library.ManagedMod(GameRoot,p,managed);
         return info;
     }
@@ -290,76 +263,6 @@ sealed partial class MainWindow {
         manageProSelected.Clear();
         manageProNotice=I18n.T("已处理")+" "+ok+I18n.T(" 项")+(errors.Count==0?"。":"；"+I18n.T("未处理")+" "+errors.Count+I18n.T(" 项：")+String.Join("；",errors.Take(4).ToArray())+(errors.Count>4?"…":""));
         RefreshShelf();
-    }
-    void ManagementModsPro(GameProfile p,Panel host){
-        if(!p.Mods){Add(host,HomeText(I18n.T("此版本没有可用的模组加载器。请先在版本资料中核对版本与加载器。"),14,Palette.Muted()));Add(host,HomeButton("选择加载器",()=>ConfigureNew(null,true,p,true),true));return;}
-        var all=ReadModsPro(p);
-        var known=new HashSet<string>(all.Select(m=>m.File),StringComparer.OrdinalIgnoreCase);manageProSelected.RemoveWhere(f=>!known.Contains(f));
-        int enabled=all.Count(m=>!m.Disabled),disabled=all.Count-enabled;
-        var head=new StackPanel();Add(head,HomeText(I18n.T("模组管理")+"   ·   "+I18n.T("共")+" "+all.Count+" 项",17,Palette.Text(),true));
-        Add(head,HomeText(I18n.T("已启用")+" "+enabled+"   ·   "+I18n.T("已停用")+" "+disabled+"   ·   "+I18n.T("已选")+" ",12,Palette.Muted()));
-        Add(host,HomeCard(head,new Thickness(16,13,16,10)));
-        if(!String.IsNullOrEmpty(manageProNotice)){var n=HomeText(manageProNotice,13,manageProNotice.IndexOf(I18n.T("未处理"),StringComparison.Ordinal)>=0?Palette.Warn():Palette.Good());n.Margin=new Thickness(0,0,0,10);Add(host,n);}
-        var queryBox=ProField(manageProModQuery,80);queryBox.Margin=new Thickness(0,0,8,8);queryBox.Width=300;
-        var firstLine=new WrapPanel();Add(firstLine,queryBox);
-        var addLocal=HomeButton("添加本地模组",()=>PickContent(p,true));Add(firstLine,addLocal);
-        Add(firstLine,HomeButton("在线查找模组",()=>FindLocal(p)));Add(firstLine,HomeButton("打开模组目录",()=>OpenInstanceFolder(p,"mods")));
-        Add(host,firstLine);
-        var selBar=new WrapPanel();Add(host,selBar);
-        var countText=HomeText("",12,Palette.Muted(),true);countText.Margin=new Thickness(0,0,12,8);
-        var enableBtn=HomeButton("启用所选",null);var disableBtn=HomeButton("停用所选",null);var removeBtn=HomeButton("移除所选",null);
-        var selectAll=HomeButton("全选当前",null);var invert=HomeButton("反选当前",null);var clear=HomeButton("清空选择",null);
-        var listPanel=new StackPanel();var filtered=new List<ModInfoPro>();
-        Action update=null;
-        Action renderRows=null;
-        renderRows=()=>{
-            listPanel.Children.Clear();filtered.Clear();string q=manageProModQuery.Trim();
-            foreach(var m in all){
-                if(q!=""&&(m.Name+" "+m.Brief+" "+(m.Id??"")+" "+m.Version+" "+m.BaseName).IndexOf(q,StringComparison.OrdinalIgnoreCase)<0)continue;
-                filtered.Add(m);
-                var rowData=new StackPanel();
-                var topLine=new DockPanel();
-                var title=HomeText(m.Name,14,Palette.Text(),true,false);Add(topLine,title);
-                var badge=HomeText("  "+(m.Locked?I18n.T("清单管理"):m.Disabled?I18n.T("已停用"):I18n.T("已启用")),11,m.Disabled?Palette.Muted():Palette.Good(),true,false);Add(topLine,badge);
-                Add(rowData,topLine);
-                var sub=HomeText(m.Version+"   ·   "+m.BaseName,11,Palette.Muted(),false,false);sub.ToolTip=m.BaseName;Add(rowData,sub);
-                if(!String.IsNullOrEmpty(m.Brief)){var brief=HomeText(m.Brief,12,Palette.Muted());brief.MaxHeight=36;brief.TextTrimming=TextTrimming.CharacterEllipsis;Add(rowData,brief);}
-                var detail=HomeText(I18n.T("文件")+"："+m.BaseName+"\n"+I18n.T("标识")+"："+(m.Id??I18n.T("未识别"))+"\n"+I18n.T("说明")+"："+(String.IsNullOrEmpty(m.Brief)?I18n.T("无"):m.Brief)+"\n"+(m.Fabric&&m.Requires.Length>0?I18n.T("声明前置")+"："+String.Join("、",m.Requires):I18n.T("前置声明")+"："+I18n.T("未识别或无需额外前置"))+"\n"+I18n.T("启用前核对标识重复、加载器与前置；移除的文件会保留在版本的 removed 备份目录。"),12,Palette.Muted());detail.Visibility=Visibility.Collapsed;detail.Margin=new Thickness(0,4,0,0);Add(rowData,detail);
-                var row=new Grid(){Margin=new Thickness(0,0,0,7)};row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(30)});row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-                var check=new CheckBox{IsChecked=manageProSelected.Contains(m.File),IsEnabled=!m.Locked,VerticalAlignment=VerticalAlignment.Center,Foreground=Palette.Text()};
-                var mm=m;check.Checked+=(s,e)=>{manageProSelected.Add(mm.File);update();};check.Unchecked+=(s,e)=>{manageProSelected.Remove(mm.File);update();};Grid.SetColumn(check,0);row.Children.Add(check);Grid.SetColumn(rowData,1);row.Children.Add(rowData);
-                var rowButtons=new StackPanel(){Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
-                if(m.Locked){var manage=HomeButton("清单管理",()=>{Dismiss();OpenServerById(p.serverId);});rowButtons.Children.Add(manage);}
-                else{
-                    var state=HomeButton(m.Disabled?"启用":"停用",()=>ApplyModsPro(p,new List<ModInfoPro>{mm},m.Disabled?"enable":"disable"));rowButtons.Children.Add(state);
-                    var del=HomeButton("移除",()=>ConfirmModsRemovePro(p,new List<ModInfoPro>{mm}));rowButtons.Children.Add(del);
-                }
-                var more=HomeButton("详情",()=>{detail.Visibility=detail.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;});rowButtons.Children.Add(more);
-                foreach(UIElement child in rowButtons.Children){if(child is FrameworkElement)((FrameworkElement)child).Margin=new Thickness(0,0,6,0);}
-                Grid.SetColumn(rowButtons,2);row.Children.Add(rowButtons);
-                listPanel.Children.Add(HomeCard(row,new Thickness(12,9,12,9)));
-            }
-            if(filtered.Count==0)listPanel.Children.Add(HomeText(all.Count==0?I18n.T("还没有模组。可从上方添加本地文件，或在线查找。"):I18n.T("没有匹配的模组。清空搜索词即可查看全部。"),14,Palette.Muted()));
-            update();
-        };
-        update=()=>{
-            int selectedEligible=filtered.Count(m=>!m.Locked&&manageProSelected.Contains(m.File));
-            int selectedVisible=filtered.Count(m=>manageProSelected.Contains(m.File));
-            countText.Text=I18n.T("已选")+" "+selectedEligible+" / "+I18n.T("当前列表")+" "+filtered.Count;
-            enableBtn.IsEnabled=selectedEligible>0;disableBtn.IsEnabled=selectedEligible>0;removeBtn.IsEnabled=selectedEligible>0;
-            selectAll.IsEnabled=filtered.Any(m=>!m.Locked);invert.IsEnabled=filtered.Any(m=>!m.Locked);clear.IsEnabled=manageProSelected.Count>0;
-        };
-        queryBox.TextChanged+=(s,e)=>{manageProModQuery=queryBox.Text;renderRows();};
-        selectAll.Click+=(s,e)=>{foreach(var m in filtered)if(!m.Locked)manageProSelected.Add(m.File);renderRows();};
-        invert.Click+=(s,e)=>{foreach(var m in filtered)if(!m.Locked){if(manageProSelected.Contains(m.File))manageProSelected.Remove(m.File);else manageProSelected.Add(m.File);}renderRows();};
-        clear.Click+=(s,e)=>{manageProSelected.Clear();renderRows();};
-        enableBtn.Click+=(s,e)=>{var chosen=filtered.Where(m=>!m.Locked&&manageProSelected.Contains(m.File)).ToList();ApplyModsPro(p,chosen,"enable");};
-        disableBtn.Click+=(s,e)=>{var chosen=filtered.Where(m=>!m.Locked&&manageProSelected.Contains(m.File)).ToList();ApplyModsPro(p,chosen,"disable");};
-        removeBtn.Click+=(s,e)=>{var chosen=filtered.Where(m=>!m.Locked&&manageProSelected.Contains(m.File)).ToList();ConfirmModsRemovePro(p,chosen);};
-        selBar.Children.Add(countText);selBar.Children.Add(selectAll);selBar.Children.Add(invert);selBar.Children.Add(clear);selBar.Children.Add(enableBtn);selBar.Children.Add(disableBtn);selBar.Children.Add(removeBtn);
-        Add(host,listPanel);
-        Add(host,HomeText(I18n.T("批量操作只作用于当前筛选结果中已选的项目。启用前检查文件加载器、Fabric 声明的必要前置、重复标识；Forge / NeoForge 的依赖范围需结合游戏日志核对。停用会为文件名追加 .disabled；移除会把文件移入 removed 备份目录，不直接永久删除。"),12,Palette.Muted()));
-        renderRows();
     }
     void ConfirmModsRemovePro(GameProfile p,List<ModInfoPro> chosen){
         if(chosen.Count==0)return;
